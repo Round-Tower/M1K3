@@ -406,6 +406,7 @@ const ANSWERS = [
   {
     id: "08_faces",
     layout: "top-grid",
+    duoPlate: "face-gecko", // the Duo shows one face, and 07 already has the fox
     billboard: true,
     h1px: 208,
     plates: ["face-fox", "face-gecko", "face-inkfish", "face-colobus"],

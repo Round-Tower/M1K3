@@ -407,8 +407,10 @@ const scaled = (u, x, y, k, inner) =>
 // "Mac" keeps its casing only in a product list ("Mac + iPhone"); in prose it caps with the
 // line (QA r2: "ON THIS Mac" read as a casing bug).
 const KEEP_CASE = /(iPhone|iPad|\bMac(?= \+ )|(?<=\+ )Mac\b|Wi-Fi|M1K3)/;
+// A CJK line has no capitals to match, so "Mac" uppercased beside it read as "MACで" (2026-12-30): leave it.
+const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
 const caps = (html) =>
-  html == null
+  html == null || CJK.test(html)
     ? html
     : html
         .split(/(<[^>]+>|&[a-zA-Z#0-9]+;)/)
@@ -692,13 +694,31 @@ function landscape(target, fr, c, T, W, H, u) {
   return `<div class="stage${fr.billboard ? " bb" : ""}${MAC_ANSWERS.includes(fr) ? " clean" : ""}">${inner}${lifts}<div class="grain"></div><div class="crt"></div></div>`;
 }
 
+// Every plate the answer set needs, checked before anything renders: a capture that isn't there yet stops
+// the run by name, never leaves a locale half drawn. (A simple target draws one plate per frame, no lifts.)
+function checkPlates(targets, locales) {
+  const missing = new Set();
+  for (const target of targets)
+    for (const locale of locales) {
+      if (!answersFor(target, locale)) continue;
+      for (const fr of framesFor(target, locale)) {
+        const names = TARGETS[target].simple
+          ? [simplePlate(target, fr)]
+          : [fr.plate, ...(fr.plates || []), ...liftsFor(fr, target).map((L) => L.plate)].filter(Boolean);
+        for (const n of names)
+          if (!fs.existsSync(path.join(PLATES, target, `${n}.png`))) missing.add(`${target}/${n}.png`);
+      }
+    }
+  if (missing.size) throw new Error(`missing plate(s), nothing rendered:\n  ${[...missing].sort().join("\n  ")}`);
+}
+
 // iPhone Duo (Kev, 2026-11-03: "simple whole screen"): the type block and the WHOLE capture in a Duo
 // frame. No lifts, no crops, no pairs: the iPhone's frames and copy, one plate per frame. The
 // iPhone/iPad sets crop and lift by plate pixel, measured per device over six QA rounds; a Duo
 // plate is a different shape, so it shows the screen as the app drew it.
 const SIMPLE_FALLBACK = { "ask-documents": "documents" };
 function simplePlate(target, fr) {
-  const want = fr.plate || fr.phone || (fr.plates || [])[0];
+  const want = fr.duoPlate || fr.plate || fr.phone || (fr.plates || [])[0];
   const has = (n) => fs.existsSync(path.join(PLATES, target, `${n}.png`));
   return !has(want) && SIMPLE_FALLBACK[want] && has(SIMPLE_FALLBACK[want]) ? SIMPLE_FALLBACK[want] : want;
 }
@@ -708,22 +728,28 @@ function simple(target, fr, c, T, W, H, u, orient) {
   const big = c.big
     ? `<div style="display:flex;align-items:center;gap:calc(40*var(--u));margin-top:calc(16*var(--u))"><div class="big">${c.big}</div><div class="bigunit">${c.bigUnit}</div></div>`
     : "";
+  // The 2.0 headlines are sized for a bleeding phone; here the whole screen sits under them, so they step
+  // down on the Duo's upright screen and the app gets the room (2026-12-30).
+  const answer = ANSWERS.includes(fr); // read before fr is copied below
+  const tight = answer && orient === "portrait";
+  if (tight && fr.h1px) fr = { ...fr, h1px: Math.round(fr.h1px * 0.8) };
   const type = (cls, style) => `<div class="${cls}"${dirAttr(T)} style="${style}">
     <div class="eyebrow"><span>${c.eyebrow}</span></div>${big}
     <h1${h1Style(fr)}>${c.h1}</h1>${c.sub ? `<p class="sub">${c.sub}</p>` : ""}</div>`;
+  const stage = `stage${answer ? " bb clean" : ""}`;
   if (orient === "portrait") {
     const atmosphere = lifeLayer(W, H, u, fr.id, portraitClear(fr, W, H));
     // The type block sets its own height; the device takes what is left, whole, centred.
-    return `<div class="stage">${atmosphere}
-      <div style="position:absolute;inset:0;display:flex;flex-direction:column;padding:calc(150*var(--u)) calc(96*var(--u)) calc(80*var(--u));z-index:5">
+    return `<div class="${stage}">${atmosphere}
+      <div style="position:absolute;inset:0;display:flex;flex-direction:column;padding:calc(${tight ? 110 : 150}*var(--u)) calc(96*var(--u)) calc(${tight ? 60 : 80}*var(--u));z-index:5">
         ${type("p-head", "position:relative;left:auto;right:auto;top:auto")}
-        <div style="flex:1;position:relative;min-height:0;margin-top:calc(70*var(--u))">
+        <div style="flex:1;position:relative;min-height:0;margin-top:calc(${tight ? 50 : 70}*var(--u))">
           ${dev("top:0;bottom:0;left:50%;transform:translateX(-50%) perspective(calc(5200*var(--u))) rotateY(-5deg);transform-origin:50% 50%")}
         </div>
       </div><div class="grain"></div><div class="crt"></div></div>`;
   }
   const atmosphere = lifeLayer(W, H, u, fr.id, { cx: W * 0.2, cy: H * 0.5, rx: W * 0.34, ry: H * 0.62, floor: 0.16 });
-  return `<div class="stage">${atmosphere}${type("l-col", "width:calc(1020*var(--u))")}
+  return `<div class="${stage}">${atmosphere}${type("l-col", "width:calc(1020*var(--u))")}
     <div style="position:absolute;left:calc(1250*var(--u));right:calc(110*var(--u));top:0;bottom:0;z-index:4">
       ${dev("left:0;width:100%;top:50%;transform:translateY(-50%) perspective(calc(6000*var(--u))) rotateY(-8deg);transform-origin:50% 50%")}
     </div><div class="grain"></div><div class="crt"></div></div>`;
@@ -741,10 +767,10 @@ const NEEDS = {
   edge: ["eyebrow", "h1"],
   split: ["eyebrow", "h1"],
 };
-// iPhone and iPad in a locale with 2.0 copy draw the answer set; the Duo and every other locale keep PORTRAIT.
+// A locale with 2.0 copy draws the answer set on every target; a locale without it keeps the older frames.
 const answersFor = (target, locale) => ANSWER_COPY[locale]?.[target];
 const framesFor = (target, locale) =>
-  answersFor(target, locale) ? (target === "mac" ? MAC_ANSWERS : ANSWERS) : (TARGETS[target].orient === "portrait" || TARGETS[target].frames === "portrait" ? PORTRAIT : LANDSCAPE).filter(
+  answersFor(target, locale) ? (target === "mac" ? MAC_ANSWERS : ANSWERS).filter((fr) => fr.id in answersFor(target, locale)) : (TARGETS[target].orient === "portrait" || TARGETS[target].frames === "portrait" ? PORTRAIT : LANDSCAPE).filter(
     (fr) => !fr.targets || fr.targets.includes(target) || fr.targets.includes(like(target)),
   );
 function copyFor(target, locale, fr) {
@@ -794,6 +820,7 @@ async function main() {
     : LOCALES;
   const only = rest.find((a) => /^\d\d[a-z]?$/.test(a));
   checkCopy(targets, locales);
+  checkPlates(targets, locales);
 
   // mask.py + flatten.py need Pillow. Default: uv supplies it (no venv to make); M1K3_PY overrides.
   const hasUv = (() => { try { execFileSync("uv", ["--version"], { stdio: "ignore" }); return true; } catch { return false; } })();

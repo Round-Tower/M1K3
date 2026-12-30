@@ -3,27 +3,38 @@
 # requires-python = ">=3.11"
 # dependencies = ["pyjwt>=2.8", "cryptography>=42", "requests>=2.31"]
 # ///
-"""Replace the iPhone and iPad screenshots of one iOS version, and nothing else.
+"""Replace the 2.0 pictures of one version, in every language they were rendered in, and nothing else.
 
-  ./screenshots.py --version 2.0                      # dry run: what is live, what would go up
-  ./screenshots.py --version 2.0 --confirm            # Kev's, via `!`
-  ./screenshots.py --version 2.0 --only ios --confirm
+  ./screenshots.py --version 2.0.0                              # dry run: what is live, what would go up
+  ./screenshots.py --version 2.0.0 --confirm                    # Kev's, via `!`
+  ./screenshots.py --version 2.0.0 --only mac --locale ja       # both flags repeat
 
 Why not `fastlane ios screenshots`: with overwrite_screenshots, deliver deletes EVERY screenshot set of a
 locale it uploads to (upload_screenshots.rb, delete_screenshots), and it does not know the iPhone Duo's
 sizes. It would take the Duo set down with the iPhone's and never put it back.
 
-Reads marketing/app-store/out/<ios|ipad>/<locale>/*.png in name order, and only a finished, approved set:
-every frame in the render's manifest, every plate at the look last approved by eye (verify.py --approve),
-no alpha, and never fewer shots than are live unless --allow-fewer says so. A set holds ten at most, so the old
-shots go first; the previous version keeps its own copies. A set that already holds exactly these files, in
-this order, is left alone, so a run that stopped half way is finished by running it again.
+Reads marketing/app-store/out/<ios|ipad|mac|duo-outer>/<locale>/*.png in name order. Which locales have a 2.0 set,
+and which frames each holds, come from strings.js itself (needs node), so an older render left in out/ is
+refused. Only a finished, approved set goes up: every frame in the render's manifest, every plate at the
+look last approved by eye (verify.py --approve), no alpha, and never fewer shots than are live unless
+--allow-fewer says so. Every set asked for is checked, here and on App Store Connect, before the first
+write. A set holds ten at most, so the old shots go first; the previous version keeps its own copies. A set
+that already holds exactly these files, in this order, is left alone, so a run that stopped half way is
+finished by running it again. The Duo set is the outer screen's (out/duo-outer, 1398x2034, one of the sizes
+Apple lists for iPhone Duo); the inner screen's (out/duo) is not uploaded.
 
 Signed: Kev + claude-opus-5-6, 2026-12-28, Confidence 0.7 (unit-pinned against a fake store; run read-only
 against the live record, where it refused a missing 2.0 and a released 1.6.2; an upload has not been run). Prior: Unknown (new file; the reserve, PUT and commit
 steps are marketing/app-store/tools/asc_upload.py's, 2026-09-09).
 Review: Kev + claude-opus-5.6, 2026-12-28 — `replace` takes the set's parent, so cpp.py uploads through it; a
 version's own path is unchanged. Confidence unchanged.
+Review: Kev + claude-sonnet-5-6, 2026-12-30 — every 2.0 locale, the Mac's APP_DESKTOP (on the MAC_OS version) and
+the Duo's APP_IPHONE_DUO. `--locale` now defaults to all of them, not en-US. SETS stays the iPhone and iPad
+pair cpp.py walks; ALL_SETS is this script's. Confidence 0.7: pinned against the fake store and dry-run
+against the live record; no upload has been run by this version.
+Review: Kev + claude-sonnet-5-6, 2026-12-30 — `--only duo` reads out/duo-outer now. Confidence 0.65: Apple's size
+table lists 1398x2034 for iPhone Duo, but App Store Connect has not been given one from here. `replace` deletes
+before it uploads, so upload one locale first and read the result.
 """
 from __future__ import annotations
 
@@ -31,6 +42,7 @@ import argparse
 import hashlib
 import json
 import struct
+import subprocess
 import sys
 import time
 from dataclasses import dataclass
@@ -41,11 +53,19 @@ from asc import APP_ID, call, paginate
 from creative import parts, put_part
 
 REPO = Path(__file__).resolve().parents[3]
+STORE = REPO / "marketing/app-store"
 OUT = REPO / "marketing/app-store/out"
 LOCK = REPO / "marketing/app-store/plates.lock.json"
 # target folder → (ASC display type, the pixel size it takes). The 6.9" iPhone frames (1320×2868) go in
 # APP_IPHONE_67: the API has no 6.9" type, and App Store Connect shows that set as the 6.9" one.
 SETS = {"ios": ("APP_IPHONE_67", (1320, 2868)), "ipad": ("APP_IPAD_PRO_3GEN_129", (2064, 2752))}
+# What this script replaces. SETS above is also cpp.py's (custom product pages are iPhone and iPad only).
+ALL_SETS = {**SETS, "mac": ("APP_DESKTOP", (2880, 1800)), "duo": ("APP_IPHONE_DUO", (1398, 2034))}
+FOLDER = {"duo": "duo-outer"}    # the render target behind a set, where it isn't the set's own name
+PLATFORM = {"mac": "MAC_OS"}     # every other target hangs off the iOS version
+ANSWER_SET_JS = """const { ANSWER_COPY } = require('./strings.js');
+process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(ANSWER_COPY).map(([locale, sets]) =>
+  [locale, Object.fromEntries(Object.entries(sets).map(([target, frames]) => [target, Object.keys(frames).sort()]))]))));"""
 EDITABLE = {"PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED"}
 MAX_PER_SET = 10
 POLLS, POLL_SECONDS = 60, 5
@@ -81,13 +101,20 @@ def unfinished(folder: Path, stems: list[str]) -> str | None:
     return f"not approved by eye yet (verify.py --approve): {', '.join(stale)}" if stale else None
 
 
-def shots(folder: Path, size: tuple[int, int]) -> list[Shot]:
+def answer_set() -> dict[str, dict[str, list[str]]]:
+    """{locale: {target: frame ids}} of the 2.0 set, as the renderer reads it."""
+    return json.loads(subprocess.check_output(["node", "-e", ANSWER_SET_JS], cwd=STORE))
+
+
+def shots(folder: Path, size: tuple[int, int], frames: list[str] | None = None) -> list[Shot]:
     """The rendered set, in store order. Refuses a missing, oversized or wrong-sized set before anything is deleted."""
     files = sorted(folder.glob("*.png"))
     if not files:
-        raise SystemExit(f"no PNGs in {folder}: render the set first (marketing/app-store, npm run ios / ipad)")
+        raise SystemExit(f"no PNGs in {folder}: render the set first (marketing/app-store, node render.js <target>)")
     if len(files) > MAX_PER_SET:
         raise SystemExit(f"{folder}: {len(files)} screenshots, Apple takes {MAX_PER_SET}")
+    if frames is not None and [f.stem for f in files] != frames:
+        raise SystemExit(f"{folder}: not the 2.0 set (an older render?): render it again")
     if why := unfinished(folder, [f.stem for f in files]):
         raise SystemExit(f"{folder}: {why}")
     for f in files:
@@ -116,14 +143,14 @@ def ok(resp: dict[str, Any], what: str) -> dict[str, Any]:
     return resp
 
 
-def editable_version(app: str, version: str) -> str:
-    found = [v for v in paginate(f"/v1/apps/{app}/appStoreVersions?filter[platform]=IOS&limit=50")
+def editable_version(app: str, version: str, platform: str = "IOS") -> str:
+    found = [v for v in paginate(f"/v1/apps/{app}/appStoreVersions?filter[platform]={platform}&limit=50")
              if v["attributes"]["versionString"] == version]
     if not found:
-        raise SystemExit(f"no iOS version {version} on App Store Connect: create it there first")
+        raise SystemExit(f"no {platform} version {version} on App Store Connect: create it there first")
     state = found[0]["attributes"].get("appVersionState") or found[0]["attributes"].get("appStoreState")
     if state not in EDITABLE:
-        raise SystemExit(f"iOS {version} is {state}: screenshots only go on an editable version")
+        raise SystemExit(f"{platform} {version} is {state}: screenshots only go on an editable version")
     return found[0]["id"]
 
 
@@ -179,31 +206,53 @@ def settle(display: str, set_id: str, local: list[Shot]) -> None:
     raise SystemExit(f"{display}: UNVERIFIED ({seen}). Run the same command again: it only waits, it uploads nothing twice")
 
 
-def run(version: str, locale: str, targets: list[str], confirm: bool, allow_fewer: bool = False) -> int:
-    local = {t: shots(OUT / t / locale, SETS[t][1]) for t in targets}      # every local check before any API write
-    version_id = editable_version(APP_ID, version)
-    loc = next((x for x in paginate(f"/v1/appStoreVersions/{version_id}/appStoreVersionLocalizations?limit=50")
-                if x["attributes"]["locale"] == locale), None)
-    if not loc:
-        raise SystemExit(f"iOS {version} has no {locale} localization")
-    sets = {s["attributes"]["screenshotDisplayType"]: s
-            for s in paginate(f"/v1/appStoreVersionLocalizations/{loc['id']}/appScreenshotSets?limit=50")}
-    kept = sorted(set(sets) - {SETS[t][0] for t in targets})
-    print(f"iOS {version} · {locale} · left alone: {', '.join(kept) or 'nothing else there'}")
-    held = {t: live_shots(sets[SETS[t][0]]["id"]) if SETS[t][0] in sets else [] for t in targets}
-    for t in targets:                    # both sets, before either is touched
-        if len(local[t]) < len(held[t]) and not allow_fewer:
-            raise SystemExit(f"{SETS[t][0]}: {len(held[t])} live, only {len(local[t])} to put up. --allow-fewer if that is meant")
-    for t in targets:
-        display, live = SETS[t][0], held[t]
-        if same_files(live, local[t]) and not failures(live):
-            print(f"  {display}: already these {len(live)}, nothing to upload")
+def run(version: str, locales: list[str] | None, targets: list[str], confirm: bool, allow_fewer: bool = False) -> int:
+    rendered = answer_set()
+    locales = locales or list(rendered)
+    if unknown := [x for x in locales if x not in rendered]:
+        raise SystemExit(f"no 2.0 pictures for {', '.join(unknown)} (strings.js ANSWER_COPY)")
+    wanted = [(t, loc) for loc in locales for t in targets]
+    local = {(t, loc): shots(OUT / FOLDER.get(t, t) / loc, ALL_SETS[t][1], rendered[loc][FOLDER.get(t, t)])
+             for t, loc in wanted}                                                       # every local check first
+
+    loc_ids: dict[str, dict[str, str]] = {}
+    for platform in dict.fromkeys(PLATFORM.get(t, "IOS") for t in targets):
+        version_id = editable_version(APP_ID, version, platform)
+        loc_ids[platform] = {x["attributes"]["locale"]: x["id"] for x in
+                             paginate(f"/v1/appStoreVersions/{version_id}/appStoreVersionLocalizations?limit=50")}
+        if missing := [x for x in locales if x not in loc_ids[platform]]:
+            raise SystemExit(f"{platform} {version} has no {', '.join(missing)} localization")
+
+    sets: dict[str, dict[str, Any]] = {}          # localization id → display type → set
+    for platform, ids in loc_ids.items():
+        for locale in locales:
+            loc_id = ids[locale]
+            sets[loc_id] = {s["attributes"]["screenshotDisplayType"]: s for s in
+                            paginate(f"/v1/appStoreVersionLocalizations/{loc_id}/appScreenshotSets?limit=50")}
+            kept = sorted(set(sets[loc_id]) - {ALL_SETS[t][0] for t in targets if PLATFORM.get(t, "IOS") == platform})
+            print(f"{platform} {version} · {locale} · left alone: {', '.join(kept) or 'nothing else there'}")
+
+    plan = []
+    for t, locale in wanted:
+        display, loc_id = ALL_SETS[t][0], loc_ids[PLATFORM.get(t, "IOS")][locale]
+        live = live_shots(sets[loc_id][display]["id"]) if display in sets[loc_id] else []
+        if len(local[t, locale]) < len(live) and not allow_fewer:          # all of them, before any is touched
+            raise SystemExit(f"{locale} {display}: {len(live)} live, only {len(local[t, locale])} to put up. --allow-fewer if that is meant")
+        plan.append((t, locale, display, loc_id, live))
+
+    changed = 0
+    for t, locale, display, loc_id, live in plan:
+        mine = local[t, locale]
+        if same_files(live, mine) and not failures(live):
+            print(f"  {locale} {display}: already these {len(live)}, nothing to upload")
             if confirm:
-                settle(display, sets[display]["id"], local[t])
+                settle(display, sets[loc_id][display]["id"], mine)
             continue
-        print(f"  {display}: {len(live)} live → {len(local[t])}: {', '.join(s.path.stem for s in local[t])}")
+        changed += 1
+        print(f"  {locale} {display}: {len(live)} live → {len(mine)}: {', '.join(s.path.stem for s in mine)}")
         if confirm:
-            replace(loc["id"], display, sets.get(display), local[t])
+            replace(loc_id, display, sets[loc_id].get(display), mine)
+    print(f"{changed} of {len(plan)} sets {'replaced' if confirm else 'would be replaced'}")
     if not confirm:
         print("dry run: nothing changed (--confirm to replace)")
     return 0
@@ -211,13 +260,13 @@ def run(version: str, locale: str, targets: list[str], confirm: bool, allow_fewe
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--version", required=True, help="the editable iOS version, e.g. 2.0")
-    parser.add_argument("--locale", default="en-US")
-    parser.add_argument("--only", choices=sorted(SETS), help="just the iPhone (ios) or iPad set")
+    parser.add_argument("--version", required=True, help="the editable version, e.g. 2.0.0")
+    parser.add_argument("--locale", action="append", help="repeatable; every 2.0 locale without it")
+    parser.add_argument("--only", action="append", choices=list(ALL_SETS), help="repeatable; all four sets without it")
     parser.add_argument("--allow-fewer", action="store_true", help="replace a set with a smaller one")
     parser.add_argument("--confirm", action="store_true")
     args = parser.parse_args()
-    return run(args.version, args.locale, [args.only] if args.only else list(SETS), args.confirm, args.allow_fewer)
+    return run(args.version, args.locale, args.only or list(ALL_SETS), args.confirm, args.allow_fewer)
 
 
 if __name__ == "__main__":
