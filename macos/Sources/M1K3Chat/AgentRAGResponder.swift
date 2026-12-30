@@ -321,6 +321,10 @@
 //  Review: Kev + claude-sonnet-5-6, 2026-12-30 — (build 561) the app's lines give way to what the turn holds: no 'not
 //  in your documents' line when retrieval kept anything, a failed search on what a document says is answered from
 //  the kept chunk (`keptDocumentHolds`), and no app-written list beside a file. Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — a question about what a kept document says stays with it: a web
+//  pick doesn't run, the agent turn gets no web tool, and a synthesis keeps the chunk (`namesAKeptDocument`,
+//  `staysWithTheDocument`). Asked for the web too, it searches with the document beside the results. Confidence
+//  0.8: phrase lists, one author.
 
 import Foundation
 import M1K3Agent
@@ -994,6 +998,10 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                     }
                     agentTools = palette
                 }
+                // The agent turn writes its own searches: none for a question that stays with a document.
+                if !carriesFile, Self.staysWithTheDocument(question, chunks: cappedChunks) {
+                    agentTools = ToolDispatch.homePalette(agentTools)
+                }
                 await runAgentTurn(
                     question: question,
                     images: images,
@@ -1332,11 +1340,35 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             .allSatisfy { ToolDispatch.isEmptyResult($0.observation) }
     }
 
-    /// The question is about what a document says, and retrieval kept one of the user's for it: that outranks a line
-    /// written because a tool came back with nothing. Narrow for a web search: a kept chunk beside a question about
-    /// the world is noise, and answering from it is how dates got made up.
-    static func keptDocumentHolds(_ question: String, chunks: [ChunkHit]) -> Bool {
-        keptUserDocument(chunks) && ToolDispatch.asksWhatIsInside(question)
+    /// The question asks what a document says, and the one it names is among those retrieval kept. That outranks a
+    /// line written because a tool came back with nothing, and a web read the picker chose. Narrow on purpose: a kept
+    /// chunk beside a question about the world is noise, and answering from it is how dates got made up.
+    static func namesAKeptDocument(_ question: String, chunks: [ChunkHit]) -> Bool {
+        let documents = chunks.filter { $0.kind != .conversation }
+        guard !documents.isEmpty, ToolDispatch.asksWhatIsInside(question) else { return false }
+        // No English phrase to read: the German, French, Spanish and Portuguese forms all say "my".
+        guard let named = ToolDispatch.namedDocument(question) else { return true }
+        return documents.contains { chunk in
+            let title = Set(ToolGroupRouter.words(chunk.itemTitle))
+            let all = title.union(ToolGroupRouter.words(chunk.content))
+            func holds(_ word: String, _ words: Set<Substring>) -> Bool {
+                let stem = word.hasSuffix("s") ? String(word.dropLast()) : word
+                return words.contains(Substring(stem)) || words.contains(Substring(stem + "s"))
+            }
+            guard named.qualifiers.allSatisfy({ holds($0, all) }) else { return false }
+            // "The document" is any of them. Otherwise the title says what it is, or, for "my …", the text may.
+            return named.isAnyDocument || holds(named.noun, title) || (named.isTheirs && holds(named.noun, all))
+        }
+    }
+
+    /// As `namesAKeptDocument`, with no wish for the web in the words: the question stays on this device.
+    static func staysWithTheDocument(_ question: String, chunks: [ChunkHit]) -> Bool {
+        namesAKeptDocument(question, chunks: chunks) && !ToolDispatch.wantsTheWebToo(question)
+    }
+
+    /// The kept document's own text, for a prompt that would otherwise carry only what the tools returned.
+    static func keptDocumentText(_ chunks: [ChunkHit]) -> String {
+        chunks.filter { $0.kind != .conversation }.prefix(2).map { "[\($0.itemTitle)] \($0.content)" }.joined(separator: "\n")
     }
 
     /// How a dispatched turn ended: answered here, or handed to the agent with the
@@ -1401,6 +1433,13 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         var pick = ToolDispatch.documentCorrected(corrected, documentsKept: Self.keptUserDocument(chunks))
         if pick != corrected {
             Self.log.notice("tool dispatch: lookup_fact, but kept chunks answer — a plain turn reads them")
+            ToolRouterWiring.pickRecorder?.record(.documentPlain)
+            return await plain()
+        }
+        // "What does the lease say about pets?" with web search on went to the web and came back with the law in general
+        // (2026-12-30). The lease was kept: answer from it, and send nothing.
+        if !holdsFile, ToolDispatch.isWebPickOnRecords(picked), Self.staysWithTheDocument(question, chunks: chunks) {
+            Self.log.notice("tool dispatch: a web pick on what a kept document says — a plain turn reads it")
             ToolRouterWiring.pickRecorder?.record(.documentPlain)
             return await plain()
         }
@@ -1527,9 +1566,14 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         if searchMissed, !ran.contains(where: { $0.plan.tool.name == "web_search" }) { searchMissLedger.note() }
         // Searched and got nothing: say exactly that. No brain is asked, so there is nothing for one to make up.
         if ran.isEmpty, searchMissed {
-            if Self.keptDocumentHolds(question, chunks: chunks) {
+            if Self.namesAKeptDocument(question, chunks: chunks) {
                 Self.log.notice("tool dispatch: the search brought nothing back, a kept document answers — a plain turn")
-                return await plain()
+                let outcome = await plain()
+                // They asked for the web too, and only the document got read: say which.
+                if case .answered = outcome, ToolDispatch.wantsTheWebToo(question), !Task.isCancelled {
+                    continuation.yield("\n\n" + AppLines.line(AppLines.documentOnly, for: question))
+                }
+                return outcome
             }
             Self.log.notice("tool dispatch: the search brought nothing back — said so, nothing generated")
             continuation.yield(Self.searchMissLine(retry: searchWorthRetrying, for: question))
@@ -1577,7 +1621,14 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 tool: result.plan.tool.name, output: result.output, budget: share, plainly: openingFactsProvider()?.isMini == true
             )
         }
-        let observation = (blocks + failedNames.map { "\($0) couldn't be read just now." })
+        // A search beside a kept document (asked for on purpose): the document's text goes with the results.
+        let held = !holdsFile && ran.contains { $0.plan.tool.name == "web_search" }
+            && Self.namesAKeptDocument(question, chunks: chunks)
+            ? ToolDispatch.observationBlock(
+                tool: "search_knowledge", output: Self.keptDocumentText(chunks), budget: 900,
+                plainly: openingFactsProvider()?.isMini == true
+            ) : nil
+        let observation = (blocks + [held].compactMap(\.self) + failedNames.map { "\($0) couldn't be read just now." })
             .joined(separator: "\n\n")
         let oneSearch = plans.count == 1 && ran[0].plan.tool.name == "web_search"
         // The question as the answer reads it; everything else about the turn is judged on what was typed.
@@ -1995,7 +2046,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             // the answer. It falls back like a silent turn, after the preamble.
             let danglingPreamble = style == .react && streamed && conclusion.isEmpty
             if Self.searchMissed(result) { searchMissLedger.note() }
-            if Self.searchCameBackEmpty(result), Self.keptDocumentHolds(question, chunks: chunks) {
+            if Self.searchCameBackEmpty(result), Self.namesAKeptDocument(question, chunks: chunks) {
                 // The search held nothing, the kept document does: answer from it, not from the empty result.
                 await streamFallback(
                     question: question, chunks: chunks, contextLine: contextLine, afterPreamble: streamed,
@@ -2157,9 +2208,16 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         } else {
             Self.log.notice("agent returned empty (nothing streamed) — falling back with \(steps) trace step(s)")
         }
+        // A synthesis reads only what the tools returned: the kept document the question names goes in beside it.
+        var gathered = result.reasoningTrace
+        if !gathered.isEmpty, Self.namesAKeptDocument(question, chunks: chunks) {
+            gathered.append(ReasoningStep(
+                iteration: steps + 1, thought: "", action: "your saved documents", observation: Self.keptDocumentText(chunks)
+            ))
+        }
         await streamFallback(
             question: question, chunks: chunks, contextLine: contextLine,
-            gathered: result.reasoningTrace, afterPreamble: afterPreamble, into: continuation
+            gathered: gathered, afterPreamble: afterPreamble, into: continuation
         )
         let provenance = provenanceBlocks(for: result)
         if !provenance.isEmpty {

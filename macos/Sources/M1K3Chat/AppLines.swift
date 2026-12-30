@@ -11,6 +11,7 @@
 //  native read). Prior: none (new file).
 //  Review: Kev + claude-opus-5-6, 2026-12-30 — (#1055 follow-up) `searchMissPlain` for a refused search; the list
 //  cap is `KnowledgeStore.listLimit`. Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `documentOnly`. Confidence 0.8: translations owed a native read.
 //
 
 import Foundation
@@ -32,6 +33,15 @@ enum AppLines {
         "fr": "Je n'ai pas trouvé : la recherche web n'a rien donné.",
         "es": "No lo he encontrado: la búsqueda web no ha devuelto nada.",
         "pt": "Não encontrei: a busca na web não trouxe nada.",
+    ]
+
+    /// Under an answer from a kept document, when the web was asked for too and its search brought nothing back.
+    static let documentOnly = [
+        "en": "The web search brought nothing back, so this is only what your document says.",
+        "de": "Die Websuche hat nichts geliefert, das ist also nur, was in deinem Dokument steht.",
+        "fr": "La recherche web n'a rien donné, voici donc seulement ce que dit ton document.",
+        "es": "La búsqueda web no ha devuelto nada, así que esto es solo lo que dice tu documento.",
+        "pt": "A busca na web não trouxe nada, então isto é só o que diz o seu documento.",
     ]
 
     static let notInDocuments = [

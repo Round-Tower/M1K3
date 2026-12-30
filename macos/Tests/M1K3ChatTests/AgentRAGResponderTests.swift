@@ -51,6 +51,8 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-30 — `refused`, and `useArm` pins what `-postToolAnswer use` shows.
 //  Confidence 0.9.
 //  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `AgentHeldEvidenceTests`. Confidence 0.9.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `AgentSynthesisKeepsTheDocumentTests`; the kept-chunk case names
+//  the document, as the narrower rule needs. Confidence 0.9.
 
 import Foundation
 import M1K3Agent
@@ -2724,12 +2726,31 @@ struct AgentHeldEvidenceTests {
 
     @Test("a kept chunk answers what a document says, search or no search")
     func keptChunk() async throws {
-        #expect(try await answer("What does the report say about the hydraulic seal on the conveyor?")
+        #expect(try await answer("What do my plant notes say about the hydraulic seal on the conveyor?")
             == "The seal failed under load.")
     }
 
     @Test("a world question keeps the line")
     func worldQuestion() async throws {
         #expect(try await answer("when is the next eclipse?") == AgentRAGResponder.searchMissMessage)
+    }
+}
+
+/// The picker failed, so the agent turn answered, and its synthesis read only what the tools returned: the kept chunk
+/// was dropped and Mini said it couldn't confirm it (simulator, 2026-12-30).
+struct AgentSynthesisKeepsTheDocumentTests {
+    @Test("a synthesis over an empty documents search still has the kept chunk")
+    func synthesis() async throws {
+        let (store, embedder) = try await ingestedStore()
+        let provider = PrefacingToolProvider(
+            preface: "", toolName: "search_knowledge", toolQuery: "seal", fallbackAnswer: "The seal failed under load."
+        )
+        let responder = AgentRAGResponder(
+            store: store, embedder: embedder, provider: provider,
+            toolsProvider: { [FixedTool(name: "search_knowledge", response: "Nothing relevant in stored knowledge for \"seal\".")] }
+        )
+        let (_, stream) = try await responder.answerStreaming("What do my plant notes say about the hydraulic seal on the conveyor?")
+        _ = await collect(stream)
+        #expect(provider.allPrompts.last?.contains("failed under load") == true)
     }
 }

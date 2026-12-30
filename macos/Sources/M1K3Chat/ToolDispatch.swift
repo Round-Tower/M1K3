@@ -77,6 +77,8 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-30 — `contentsCorrected`: a pick naming the list or the activity digest, on a
 //  question about what is in a document, searches the documents instead; other picks stay. `asksForTheList`.
 //  Confidence 0.75: phrase lists, one author, no blind set.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `isWebPickOnRecords`, `wantsTheWebToo`, `namedDocument` for a
+//  question that stays with a kept document. Confidence 0.75: word lists, no blind set.
 
 import Foundation
 import M1K3Agent
@@ -601,6 +603,34 @@ public enum ToolDispatch {
         if trimmed.contains("\n") { return true }
         guard let colon = trimmed.firstIndex(of: ":") else { return false }
         return trimmed[colon...].split(whereSeparator: \.isWhitespace).count > 3
+    }
+
+    /// A pick that reads the web, and nothing besides but the person's own records. A calendar or a named page beside
+    /// it is a second ask, and the pick runs as made.
+    static func isWebPickOnRecords(_ pick: ToolPick) -> Bool {
+        let tools = Set(([pick] + pick.then).map(\.tool))
+        let web: Set = ["web_search", "lookup_fact"]
+        return !tools.isDisjoint(with: web)
+            && tools.isSubset(of: web.union(["list_documents", "recent_activity", "search_knowledge"]))
+    }
+
+    /// The words ask for the web as well: everything `asksForTheWeb` reads (to search, a page, now), and what the law
+    /// says, which no document of the person's own settles.
+    static func wantsTheWebToo(_ question: String) -> Bool {
+        asksForTheWeb(question) || ToolGroupRouter.mentions(question, any: ["legal", "legally", "illegal", "law", "laws"])
+    }
+
+    /// The document an English question names: "my planning notes" is theirs, "planning" and "notes".
+    static func namedDocument(_ question: String) -> (isTheirs: Bool, qualifiers: [String], noun: String, isAnyDocument: Bool)? {
+        let words = ToolGroupRouter.words(question).joined(separator: " ")
+        let pattern = /\b(my|our|the|that|this) ((?:\w+ ){0,3}?)(notes?|documents?|doc|files?|pdf|lease|contract|report|letter|recording|call)\b/
+        guard let match = words.firstMatch(of: pattern) else { return nil }
+        let noun = String(match.3)
+        return (
+            isTheirs: match.1 == "my" || match.1 == "our",
+            qualifiers: match.2.split(separator: " ").map(String.init), noun: noun,
+            isAnyDocument: ["document", "documents", "doc", "file", "files", "pdf"].contains(noun)
+        )
     }
 
     /// A reference lookup on a question the user's own documents answer is a plain turn over them
