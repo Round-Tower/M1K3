@@ -6,9 +6,10 @@ import struct
 import pytest
 import screenshots as sh
 
-IPHONE, IPAD, MAC, DUO = (1320, 2868), (2064, 2752), (2880, 1800), (2853, 2007)
+IPHONE, IPAD, MAC, DUO, INNER = (1320, 2868), (2064, 2752), (2880, 1800), (1398, 2034), (2853, 2007)
 SIZES = {"ios": IPHONE, "ipad": IPAD, "mac": MAC, "duo": DUO}
-TWO = {loc: {t: ["01", "02"] for t in SIZES} for loc in ("en-US", "de-DE")}
+FOLDERS = {"duo": "duo-outer"}       # the Duo set is rendered from its outer screen
+TWO = {loc: {FOLDERS.get(t, t): ["01", "02"] for t in SIZES} for loc in ("en-US", "de-DE")}
 
 
 def png(path, size=IPHONE, salt=b"", colour=2):
@@ -157,8 +158,8 @@ def store(tmp_path, monkeypatch):
     for locale in TWO:
         for target, size in SIZES.items():
             for i in (1, 2):
-                png(tmp_path / target / locale / f"0{i}.png", size, f"{locale}{target}{i}".encode())
-            finish(tmp_path / target / locale)
+                png(tmp_path / FOLDERS.get(target, target) / locale / f"0{i}.png", size, f"{locale}{target}{i}".encode())
+            finish(tmp_path / FOLDERS.get(target, target) / locale)
     return s
 
 
@@ -279,7 +280,7 @@ def test_by_default_every_2_0_locale_and_all_four_sets_go_up(store):
         assert sorted(ios) == ["APP_IPAD_PRO_3GEN_129", "APP_IPHONE_67", "APP_IPHONE_DUO"]
         assert sorted(mac) == ["APP_DESKTOP"]
         for held, target in [(ios["APP_IPHONE_67"], "ios"), (ios["APP_IPHONE_DUO"], "duo"), (mac["APP_DESKTOP"], "mac")]:
-            local = sh.shots(sh.OUT / target / locale, SIZES[target])
+            local = sh.shots(sh.OUT / FOLDERS.get(target, target) / locale, SIZES[target])
             assert [s["attributes"]["sourceFileChecksum"] for s in held] == [s.md5 for s in local]
     before = len(store.writes)
     run(True, sh.ALL_SETS, None)
@@ -299,8 +300,8 @@ def test_a_locale_without_2_0_copy_is_refused(store):
 
 
 def test_a_render_of_the_older_set_never_goes_up(store, tmp_path):
-    png(tmp_path / "duo" / "de-DE" / "07_companion.png", DUO)
-    finish(tmp_path / "duo" / "de-DE")
+    png(tmp_path / "duo-outer" / "de-DE" / "07_companion.png", DUO)
+    finish(tmp_path / "duo-outer" / "de-DE")
     with pytest.raises(SystemExit, match="not the 2.0 set"):
         run(True, sh.ALL_SETS, None)
     assert store.writes == []
@@ -346,4 +347,15 @@ def test_the_2_0_set_is_what_the_renderer_says_it_is():
     """Read from strings.js itself (needs node): the uploader keeps no list of its own."""
     found = sh.answer_set()
     assert len(found) == 12
-    assert [len(found["ja"][t]) for t in ("ios", "ipad", "mac", "duo")] == [9, 9, 10, 9]
+    assert [len(found["ja"][t]) for t in ("ios", "ipad", "mac", "duo-outer")] == [9, 9, 10, 6]
+
+
+def test_the_duo_set_is_the_outer_screens_and_replaces_the_inner_one(store, tmp_path):
+    png(tmp_path / "duo" / "en-US" / "01.png", INNER)       # an inner render lying about is never read
+    store.sets["duo"] = ("APP_IPHONE_DUO", [live(str(i), ident=f"inner-{i}") for i in range(10)])
+    with pytest.raises(SystemExit, match="allow-fewer"):
+        run(True, ["duo"])
+    assert run(False, ["duo"], allow_fewer=True) == 0 and store.writes == []
+    run(True, ["duo"], allow_fewer=True)
+    local = sh.shots(sh.OUT / "duo-outer" / "en-US", DUO)
+    assert [s["attributes"]["sourceFileChecksum"] for s in store.sets["duo"][1]] == [s.md5 for s in local]

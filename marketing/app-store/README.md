@@ -54,9 +54,12 @@ and the panel below, precisely so the capture never has to be full-canvas.)
 ## The 2.0 iPhone and iPad set (2026-12-28; every language since 12-30)
 
 `ANSWERS` in `frames.js`, for every locale in `strings.js` `ANSWER_COPY`: English there, the other ten languages in
-`answers-l10n.js`. The iPhone Duo draws the same frames with the iPhone's words; the render refuses to start, naming
-them, while any of its plates is missing. The plates are not translated, so every language's pictures show English
-answers. `test_copy.py` pins the copy rules in all twelve; no native speaker has read the translations.
+`answers-l10n.js`. The iPhone Duo takes the iPhone's words and shows each whole screen. Its uploaded set is the
+**outer** screen's (`duo-outer`, 1398×2034), because the simulator can't unfold without hands: 01, 04, 05, 07, 08 (the
+gecko, so two frames don't show one fox) and 09. No Mac-brain frame, no voice frame (that plate's answer is one dim
+word), and 03 joins `DUO_OUTER` in `strings.js` when an `ask-pdf` plate exists. The inner set (`duo`, 2853×2007) still
+renders once `plates/duo` has every name, and the render refuses to start, naming them, while any is missing. The
+plates are not translated, so every language's pictures show English answers. `test_copy.py` pins the copy rules in all twelve; no native speaker has read the translations.
 
 | # | Frame | Plate | The real turn behind it |
 |---|---|---|---|
@@ -395,9 +398,16 @@ Real answers in the first four Mac frames, in the clean type of the iPhone's 2.0
 covers. The demo memories no longer say nothing is sent. Confidence 0.8: rendered, every answer read against its source, not yet
 seen on the store. Open: the app's text is still small at search size, and the Mac set outside English is the 1.6 one.
 
-Review: Kev + claude-opus-5-6, 2026-12-30 (the 2.0 set in every language)
+Review: Kev + claude-sonnet-5-6, 2026-12-30 (the 2.0 set in every language)
 The ten translated languages get the answer set on iPhone, iPad, Duo and Mac (`answers-l10n.js`), so no render carries
 "Nothing phones home" or a companion any more. `screenshots.py` uploads all of it. Confidence 0.65: every iPhone, iPad
 and Mac contact sheet read; the copy is machine-written and unread by a native, its privacy lines included; the Duo's
 2.0 frames wait for plates. Open: the older `COPY` / `PORTRAIT` / `LANDSCAPE` frames are now dead code; the demo memory
 "Has asked me four times whether I phone home" is still on every 05.
+
+Review: Kev + claude-sonnet-5-6, 2026-12-30 (corrected memories, the Duo's outer set)
+The iPhone and iPad `memories-list` plates that no longer claim nothing phones home are stamped: looked at by the
+coordinating session, which approved them, and by this one; not yet by Kev. The Duo set is built from the outer
+screen. Russian Mac 07 and Arabic 01 say what they mean at the cost of a line. Confidence 0.7. Open: the Duo plates
+are not stamped, so the uploader refuses that set until someone runs `verify.py --approve` on it; App Store Connect
+has not yet been given a 1398×2034 Duo picture.

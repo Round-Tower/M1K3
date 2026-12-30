@@ -18,6 +18,13 @@ process.stdout.write(JSON.stringify({ locales: s.LOCALES, copy: s.ANSWER_COPY, t
 """
 DATA = json.loads(subprocess.check_output(["node", "-e", JS], cwd=HERE))
 TARGETS = ("ios", "ipad", "mac", "duo", "duo-outer")
+# The Duo's uploaded set is the outer screen's (2026-12-30): no Mac-brain frame, no voice frame (its plate's
+# answer is one dim word), and the PDF frame waits for an ask-pdf plate.
+OUTER = ["01_offline", "04_web", "05_memories", "07_private", "08_faces", "09_brains"]
+
+
+def frames_of(target):
+    return OUTER if target == "duo-outer" else DATA["mac" if target == "mac" else "portable"]
 TRANSLATED = [x for x in DATA["locales"] if not x.startswith("en-")]
 
 # companion / friend / pet, price words, model makers, competitors, and the retired 1.x claims.
@@ -58,7 +65,7 @@ def test_every_locale_has_every_frame_of_every_set(locale):
     for target in TARGETS:
         have = DATA["copy"].get(locale, {}).get(target)
         assert have, f"{locale} has no {target} copy"
-        assert sorted(have) == sorted(DATA["mac" if target == "mac" else "portable"])
+        assert sorted(have) == sorted(frames_of(target))
         for frame, copy in have.items():
             assert set(copy) == set(english[target][frame]), f"{locale}/{target}/{frame}: other fields than English"
             assert all(copy.values()), f"{locale}/{target}/{frame}: an empty field"
@@ -76,7 +83,8 @@ def test_nothing_the_listing_may_not_say(locale):
 @pytest.mark.parametrize("locale", TRANSLATED)
 def test_the_voice_frame_says_the_voice_is_english(locale):
     for target in TARGETS:
-        assert ENGLISH_VOICE[locale] in words(DATA["copy"][locale][target]["02_voice"]), f"{locale}/{target}"
+        if "02_voice" in frames_of(target):
+            assert ENGLISH_VOICE[locale] in words(DATA["copy"][locale][target]["02_voice"]), f"{locale}/{target}"
 
 
 @pytest.mark.parametrize("locale", TRANSLATED)
@@ -88,6 +96,6 @@ def test_a_translation_is_not_english_left_behind(locale):
 
 @pytest.mark.parametrize("locale", TRANSLATED)
 def test_each_device_is_named_on_its_own_pictures(locale):
-    for target, other in (("ios", "iPad"), ("ipad", "iPhone"), ("duo", "iPad")):
+    for target, other in (("ios", "iPad"), ("ipad", "iPhone"), ("duo", "iPad"), ("duo-outer", "iPad")):
         for frame, copy in DATA["copy"][locale][target].items():
             assert other not in words(copy), f"{locale}/{target}/{frame} says {other}"

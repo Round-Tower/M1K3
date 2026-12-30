@@ -13,24 +13,28 @@ Why not `fastlane ios screenshots`: with overwrite_screenshots, deliver deletes 
 locale it uploads to (upload_screenshots.rb, delete_screenshots), and it does not know the iPhone Duo's
 sizes. It would take the Duo set down with the iPhone's and never put it back.
 
-Reads marketing/app-store/out/<ios|ipad|mac|duo>/<locale>/*.png in name order. Which locales have a 2.0 set,
+Reads marketing/app-store/out/<ios|ipad|mac|duo-outer>/<locale>/*.png in name order. Which locales have a 2.0 set,
 and which frames each holds, come from strings.js itself (needs node), so an older render left in out/ is
 refused. Only a finished, approved set goes up: every frame in the render's manifest, every plate at the
 look last approved by eye (verify.py --approve), no alpha, and never fewer shots than are live unless
 --allow-fewer says so. Every set asked for is checked, here and on App Store Connect, before the first
 write. A set holds ten at most, so the old shots go first; the previous version keeps its own copies. A set
 that already holds exactly these files, in this order, is left alone, so a run that stopped half way is
-finished by running it again. The Duo set takes the inner screen (out/duo); out/duo-outer is not uploaded.
+finished by running it again. The Duo set is the outer screen's (out/duo-outer, 1398x2034, one of the sizes
+Apple lists for iPhone Duo); the inner screen's (out/duo) is not uploaded.
 
 Signed: Kev + claude-opus-5-6, 2026-12-28, Confidence 0.7 (unit-pinned against a fake store; run read-only
 against the live record, where it refused a missing 2.0 and a released 1.6.2; an upload has not been run). Prior: Unknown (new file; the reserve, PUT and commit
 steps are marketing/app-store/tools/asc_upload.py's, 2026-09-09).
 Review: Kev + claude-opus-5.6, 2026-12-28 — `replace` takes the set's parent, so cpp.py uploads through it; a
 version's own path is unchanged. Confidence unchanged.
-Review: Kev + claude-opus-5-6, 2026-12-30 — every 2.0 locale, the Mac's APP_DESKTOP (on the MAC_OS version) and
+Review: Kev + claude-sonnet-5-6, 2026-12-30 — every 2.0 locale, the Mac's APP_DESKTOP (on the MAC_OS version) and
 the Duo's APP_IPHONE_DUO. `--locale` now defaults to all of them, not en-US. SETS stays the iPhone and iPad
 pair cpp.py walks; ALL_SETS is this script's. Confidence 0.7: pinned against the fake store and dry-run
 against the live record; no upload has been run by this version.
+Review: Kev + claude-sonnet-5-6, 2026-12-30 — `--only duo` reads out/duo-outer now. Confidence 0.65: Apple's size
+table lists 1398x2034 for iPhone Duo, but App Store Connect has not been given one from here. `replace` deletes
+before it uploads, so upload one locale first and read the result.
 """
 from __future__ import annotations
 
@@ -56,7 +60,8 @@ LOCK = REPO / "marketing/app-store/plates.lock.json"
 # APP_IPHONE_67: the API has no 6.9" type, and App Store Connect shows that set as the 6.9" one.
 SETS = {"ios": ("APP_IPHONE_67", (1320, 2868)), "ipad": ("APP_IPAD_PRO_3GEN_129", (2064, 2752))}
 # What this script replaces. SETS above is also cpp.py's (custom product pages are iPhone and iPad only).
-ALL_SETS = {**SETS, "mac": ("APP_DESKTOP", (2880, 1800)), "duo": ("APP_IPHONE_DUO", (2853, 2007))}
+ALL_SETS = {**SETS, "mac": ("APP_DESKTOP", (2880, 1800)), "duo": ("APP_IPHONE_DUO", (1398, 2034))}
+FOLDER = {"duo": "duo-outer"}    # the render target behind a set, where it isn't the set's own name
 PLATFORM = {"mac": "MAC_OS"}     # every other target hangs off the iOS version
 ANSWER_SET_JS = """const { ANSWER_COPY } = require('./strings.js');
 process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(ANSWER_COPY).map(([locale, sets]) =>
@@ -207,7 +212,8 @@ def run(version: str, locales: list[str] | None, targets: list[str], confirm: bo
     if unknown := [x for x in locales if x not in rendered]:
         raise SystemExit(f"no 2.0 pictures for {', '.join(unknown)} (strings.js ANSWER_COPY)")
     wanted = [(t, loc) for loc in locales for t in targets]
-    local = {(t, loc): shots(OUT / t / loc, ALL_SETS[t][1], rendered[loc][t]) for t, loc in wanted}  # every local check first
+    local = {(t, loc): shots(OUT / FOLDER.get(t, t) / loc, ALL_SETS[t][1], rendered[loc][FOLDER.get(t, t)])
+             for t, loc in wanted}                                                       # every local check first
 
     loc_ids: dict[str, dict[str, str]] = {}
     for platform in dict.fromkeys(PLATFORM.get(t, "IOS") for t in targets):

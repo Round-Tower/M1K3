@@ -9,7 +9,7 @@
 //     an English question.
 //   • <bdi> isolates a Latin run inside Arabic so bidi can't reorder it.
 //
-// Signed: Kev + claude-opus-5-6, 2026-12-30. Confidence 0.6: rendered and read on contact sheets, not yet
+// Signed: Kev + claude-sonnet-5-6, 2026-12-30. Confidence 0.6: rendered and read on contact sheets, not yet
 // read by a native speaker of any of the ten.
 // Prior: the eyebrows, "please" rule and many lines come from strings.js COPY (the 2026-10 translators' captions).
 
@@ -237,7 +237,7 @@ const L10N = {
       "04_web": { eyebrow: "Веб-поиск · с источниками", h1: "Ищет в сети,<br><dim>когда есть<br>интернет.</dim>" },
       "05_memories": { eyebrow: "Память · на устройстве", h1: "Он помнит.<br><dim>Читай каждое<br>воспоминание.</dim>" },
       "06_brains": { eyebrow: "Локальная LLM · на устройстве", h1: "Выбери мозг.<br><dim>Он работает<br>на Mac.</dim>", sub: "Какие можно выбрать, зависит от памяти твоего&nbsp;Mac." },
-      "07_private": { eyebrow: "Приватность по замыслу", h1: "Без аккаунта.<br>Без слежки.<br><dim>Сеть — твой<br>выбор.</dim>", sub: "Метка Apple для M1K3: «Данные не&nbsp;собираются»." },
+      "07_private": { eyebrow: "Приватность по замыслу", h1: "Без аккаунта.<br>Без слежки.<br><dim>Что уходит<br>в сеть,<br>выбираешь ты.</dim>", sub: "Метка Apple для M1K3: «Данные не&nbsp;собираются»." },
       "08_faces": { eyebrow: "3D-лица · меняй когда угодно", h1: "Выбери<br>лицо.", tiles: ["Лис", "Геккон", "Каракатица", "Колобус"] },
       "09_sky": { eyebrow: "Память · на устройстве", h1: "Твоя память —<br><dim>звёздное небо.</dim>", sub: "Каждая точка — то, что он&nbsp;помнит." },
       "10_you-approve": { eyebrow: "Скрипты агента · на этом Mac", h1: "Он предлагает.<br><dim>Решаешь ты.</dim>", sub: "Запускается только одобренное тобой — байт в&nbsp;байт." },
@@ -245,7 +245,7 @@ const L10N = {
   },
   "ar-SA": {
     phone: (d, os) => ({
-      "01_offline": { eyebrow: "ذكاء على الجهاز · دون تغطية", h1: "ذكاء محلي<br>يعمل بلا<br>إنترنت." },
+      "01_offline": { eyebrow: "ذكاء على الجهاز · دون تغطية", h1: "ذكاء اصطناعي<br>محلي يعمل<br>بلا إنترنت." },
       "02_voice": { eyebrow: `صوت مباشر بالإنجليزية · على ${b(d)}`, h1: "تحدّث إليه.<br><dim>ويرد بصوته.</dim>" },
       "03_pdfs-photos": { eyebrow: "ملفات · صور · على الجهاز", h1: `اسأل ملفات ${b("PDF")}<br>وصورك.`, sub: `الصور تحتاج إلى عقل ${b("Lil")}، أو ${b("Mini")} على ${b(`${os} 27`)}.` },
       "04_web": { eyebrow: "بحث في الويب · مع المصادر", h1: "يبحث في الويب<br><dim>عندما تكون<br>متصلًا.</dim>" },
@@ -256,7 +256,7 @@ const L10N = {
       "09_brains": { eyebrow: `${b("LLM")} محلي · نماذج على الجهاز`, h1: `اختر عقلك.<br><dim>يعمل على<br>جهازك ${b(d)}.</dim>`, sub: `ما يمكنك اختياره يعتمد على ذاكرة ${b(d)} لديك.` },
     }),
     mac: {
-      "01_offline": { eyebrow: "ذكاء على الجهاز · بلا حساب", h1: "ذكاء محلي<br>يعمل بلا<br>إنترنت." },
+      "01_offline": { eyebrow: "ذكاء على الجهاز · بلا حساب", h1: "ذكاء اصطناعي<br>محلي يعمل<br>بلا إنترنت." },
       "02_voice": { eyebrow: `صوت مباشر بالإنجليزية · على ${b("Mac")}`, h1: "تحدّث إليه.<br><dim>ويرد بصوته.</dim>" },
       "03_notes-pdfs": { eyebrow: `ملاحظات · ${b("PDF")} · على الجهاز`, h1: `اسأل<br>ملفات ${b("PDF")}<br>وملاحظاتك.`, sub: `إجابات من ملفاتك أنت، على جهاز ${b("Mac")}.` },
       "04_web": { eyebrow: "بحث في الويب · مع المصادر", h1: "يبحث في الويب<br><dim>عندما تكون<br>متصلًا.</dim>" },

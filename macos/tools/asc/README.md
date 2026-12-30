@@ -169,5 +169,5 @@ Review: Kev + claude-opus-5.6, 2026-12-28 — the `cpp.py` row. Confidence 0.65:
 
 Tests: one `test_<tool>.py` per tool with pure logic to pin (`promo.py` has none — every function is a request; the global pre-commit hook's rule for new source files; the shared `test_asc_tools.py` was split on 2026-09-16). CI runs `pytest tools/asc`.
 
-Review: Kev + claude-opus-5-6, 2026-12-30 — the `screenshots.py` row: every 2.0 locale, plus the Mac and Duo sets.
+Review: Kev + claude-sonnet-5-6, 2026-12-30 — the `screenshots.py` row: every 2.0 locale, plus the Mac and Duo sets.
 Confidence 0.7: unit-pinned and dry-run; no upload has been run by this version.

@@ -718,7 +718,7 @@ function checkPlates(targets, locales) {
 // plate is a different shape, so it shows the screen as the app drew it.
 const SIMPLE_FALLBACK = { "ask-documents": "documents" };
 function simplePlate(target, fr) {
-  const want = fr.plate || fr.phone || (fr.plates || [])[0];
+  const want = fr.duoPlate || fr.plate || fr.phone || (fr.plates || [])[0];
   const has = (n) => fs.existsSync(path.join(PLATES, target, `${n}.png`));
   return !has(want) && SIMPLE_FALLBACK[want] && has(SIMPLE_FALLBACK[want]) ? SIMPLE_FALLBACK[want] : want;
 }
@@ -728,17 +728,22 @@ function simple(target, fr, c, T, W, H, u, orient) {
   const big = c.big
     ? `<div style="display:flex;align-items:center;gap:calc(40*var(--u));margin-top:calc(16*var(--u))"><div class="big">${c.big}</div><div class="bigunit">${c.bigUnit}</div></div>`
     : "";
+  // The 2.0 headlines are sized for a bleeding phone; here the whole screen sits under them, so they step
+  // down on the Duo's upright screen and the app gets the room (2026-12-30).
+  const answer = ANSWERS.includes(fr); // read before fr is copied below
+  const tight = answer && orient === "portrait";
+  if (tight && fr.h1px) fr = { ...fr, h1px: Math.round(fr.h1px * 0.8) };
   const type = (cls, style) => `<div class="${cls}"${dirAttr(T)} style="${style}">
     <div class="eyebrow"><span>${c.eyebrow}</span></div>${big}
     <h1${h1Style(fr)}>${c.h1}</h1>${c.sub ? `<p class="sub">${c.sub}</p>` : ""}</div>`;
-  const stage = `stage${ANSWERS.includes(fr) ? " bb clean" : ""}`;
+  const stage = `stage${answer ? " bb clean" : ""}`;
   if (orient === "portrait") {
     const atmosphere = lifeLayer(W, H, u, fr.id, portraitClear(fr, W, H));
     // The type block sets its own height; the device takes what is left, whole, centred.
     return `<div class="${stage}">${atmosphere}
-      <div style="position:absolute;inset:0;display:flex;flex-direction:column;padding:calc(150*var(--u)) calc(96*var(--u)) calc(80*var(--u));z-index:5">
+      <div style="position:absolute;inset:0;display:flex;flex-direction:column;padding:calc(${tight ? 110 : 150}*var(--u)) calc(96*var(--u)) calc(${tight ? 60 : 80}*var(--u));z-index:5">
         ${type("p-head", "position:relative;left:auto;right:auto;top:auto")}
-        <div style="flex:1;position:relative;min-height:0;margin-top:calc(70*var(--u))">
+        <div style="flex:1;position:relative;min-height:0;margin-top:calc(${tight ? 50 : 70}*var(--u))">
           ${dev("top:0;bottom:0;left:50%;transform:translateX(-50%) perspective(calc(5200*var(--u))) rotateY(-5deg);transform-origin:50% 50%")}
         </div>
       </div><div class="grain"></div><div class="crt"></div></div>`;
@@ -765,7 +770,7 @@ const NEEDS = {
 // A locale with 2.0 copy draws the answer set on every target; a locale without it keeps the older frames.
 const answersFor = (target, locale) => ANSWER_COPY[locale]?.[target];
 const framesFor = (target, locale) =>
-  answersFor(target, locale) ? (target === "mac" ? MAC_ANSWERS : ANSWERS) : (TARGETS[target].orient === "portrait" || TARGETS[target].frames === "portrait" ? PORTRAIT : LANDSCAPE).filter(
+  answersFor(target, locale) ? (target === "mac" ? MAC_ANSWERS : ANSWERS).filter((fr) => fr.id in answersFor(target, locale)) : (TARGETS[target].orient === "portrait" || TARGETS[target].frames === "portrait" ? PORTRAIT : LANDSCAPE).filter(
     (fr) => !fr.targets || fr.targets.includes(target) || fr.targets.includes(like(target)),
   );
 function copyFor(target, locale, fr) {

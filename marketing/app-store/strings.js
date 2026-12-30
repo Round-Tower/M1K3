@@ -1513,8 +1513,12 @@ const MAC_ANSWER_COPY = {
   "09_sky": { eyebrow: "Memory · on-device", h1: "Your memory,<br><dim>as a sky.</dim>", sub: "Every dot is something it&nbsp;remembers." },
   "10_you-approve": { eyebrow: "Agent scripts · on this Mac", h1: "It proposes.<br><dim>You approve.</dim>", sub: "Only the exact bytes you approved ever&nbsp;run." },
 };
-// The Duo is an iPhone: its pictures carry the iPhone's words.
-const answerSet = (phone, mac) => ({ ios: phone("iPhone", "iOS"), ipad: phone("iPad", "iPadOS"), mac, duo: phone("iPhone", "iOS"), "duo-outer": phone("iPhone", "iOS") });
+// The Duo is an iPhone: its pictures carry the iPhone's words. The outer screen's set is the one uploaded
+// (2026-12-30: the simulator can't unfold, so there are no inner plates). It holds these frames: no Mac-brain
+// frame, no voice frame (that plate's answer is one dim word), and 03 joins when its ask-pdf plate exists.
+const DUO_OUTER = ["01_offline", "04_web", "05_memories", "07_private", "08_faces", "09_brains"];
+const pick = (set, ids) => Object.fromEntries(ids.map((id) => [id, set[id]]));
+const answerSet = (phone, mac) => ({ ios: phone("iPhone", "iOS"), ipad: phone("iPad", "iPadOS"), mac, duo: phone("iPhone", "iOS"), "duo-outer": pick(phone("iPhone", "iOS"), DUO_OUTER) });
 const ANSWER_COPY = {
   "en-US": answerSet(answers, MAC_ANSWER_COPY),
   "en-GB": answerSet(answers, MAC_ANSWER_COPY),
@@ -1824,7 +1828,7 @@ for (const loc of LOCALES) {
     ["ipad:09_hands-free", { ...COPY[loc]["09_hands-free"], ...IPAD_OVERRIDES[loc]?.["09_hands-free"] }],
     ["mac:03_voice", { ...COPY[loc]["03_voice"], ...MAC_OVERRIDES[loc]?.["03_voice"] }],
   ];
-  for (const [target, set] of Object.entries(ANSWER_COPY[loc] || {})) variants.push([`${target}:02_voice`, set["02_voice"]]);
+  for (const [target, set] of Object.entries(ANSWER_COPY[loc] || {})) if (target !== "duo-outer") variants.push([`${target}:02_voice`, set["02_voice"]]);
   for (const [id, c] of variants)
     if (!c || !re.test(`${c.eyebrow} ${c.sub} ${c.h1}`))
       throw new Error(`strings.js: ${loc} ${id} must say the voice is English (${re})`);
