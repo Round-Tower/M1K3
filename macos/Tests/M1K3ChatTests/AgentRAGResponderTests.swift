@@ -53,6 +53,8 @@
 //  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `AgentHeldEvidenceTests`. Confidence 0.9.
 //  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `AgentSynthesisKeepsTheDocumentTests`; the kept-chunk case names
 //  the document, as the narrower rule needs. Confidence 0.9.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — (review of the branch) the agent turn is checked by whether a
+//  search ran. Confidence 0.9.
 
 import Foundation
 import M1K3Agent
@@ -2710,29 +2712,55 @@ struct AgentSearchMissTests {
 
 /// The agent turn's half: its own failed search doesn't outrank a chunk it was grounded on.
 struct AgentHeldEvidenceTests {
-    private func answer(_ question: String) async throws -> String {
+    private func run(_ question: String) async throws -> (text: String, kept: Int, searches: Int) {
         let (store, embedder) = try await ingestedStore()
+        let count = CountBox()
         let provider = PrefacingToolProvider(
-            preface: "", toolName: "web_search", toolQuery: "seal", fallbackAnswer: "The seal failed under load.",
-            synthesisText: ""
+            preface: "", toolName: "web_search", toolQuery: "seal", fallbackAnswer: "The seal failed under load."
         )
         let responder = AgentRAGResponder(
             store: store, embedder: embedder, provider: provider,
-            toolsProvider: { [FixedTool(name: "web_search", response: "Error: web search failed — offline.")] }
+            toolsProvider: { [CountingTool(name: "web_search", count: count)] }
         )
-        let (_, stream) = try await responder.answerStreaming(question)
-        return await collect(stream)
+        let (sources, stream) = try await responder.answerStreaming(question)
+        let text = await collect(stream)
+        return (text, sources.count, count.value.withLock { $0 })
     }
 
-    @Test("a kept chunk answers what a document says, search or no search")
-    func keptChunk() async throws {
-        #expect(try await answer("What do my plant notes say about the hydraulic seal on the conveyor?")
-            == "The seal failed under load.")
+    @Test("the agent turn never runs a search for a question that names a kept document")
+    func noSearch() async throws {
+        let result = try await run("What do my plant notes say about the hydraulic seal on the conveyor?")
+        #expect(result.kept > 0, "the premise: a chunk was kept")
+        #expect(result.searches == 0)
+        #expect(result.text == "The seal failed under load.")
     }
 
     @Test("a world question keeps the line")
     func worldQuestion() async throws {
-        #expect(try await answer("when is the next eclipse?") == AgentRAGResponder.searchMissMessage)
+        let result = try await run("when is the next eclipse?")
+        #expect(result.searches == 1)
+        #expect(result.text == AgentRAGResponder.searchMissMessage)
+    }
+}
+
+private final class CountBox: Sendable {
+    let value = Mutex(0)
+}
+
+private struct CountingTool: AgentTool {
+    let name: String
+    let count: CountBox
+    var description: String {
+        name
+    }
+
+    var parameters: [ToolParameter] {
+        []
+    }
+
+    func execute(input _: [String: String]) async throws -> ToolResult {
+        count.value.withLock { $0 += 1 }
+        return ToolResult(output: "Error: web search failed — offline.")
     }
 }
 

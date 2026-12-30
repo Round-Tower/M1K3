@@ -12,9 +12,12 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-30 — (#1055 follow-up) `searchMissPlain` for a refused search; the list
 //  cap is `KnowledgeStore.listLimit`. Confidence 0.85.
 //  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `documentOnly`. Confidence 0.8: translations owed a native read.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `documentOnly` reads `FollowUpSplit`'s lines. Confidence 0.85:
+//  translations owed a native read.
 //
 
 import Foundation
+import M1K3Inference
 import M1K3Knowledge
 
 enum AppLines {
@@ -35,14 +38,9 @@ enum AppLines {
         "pt": "Não encontrei: a busca na web não trouxe nada.",
     ]
 
-    /// Under an answer from a kept document, when the web was asked for too and its search brought nothing back.
-    static let documentOnly = [
-        "en": "The web search brought nothing back, so this is only what your document says.",
-        "de": "Die Websuche hat nichts geliefert, das ist also nur, was in deinem Dokument steht.",
-        "fr": "La recherche web n'a rien donné, voici donc seulement ce que dit ton document.",
-        "es": "La búsqueda web no ha devuelto nada, así que esto es solo lo que dice tu documento.",
-        "pt": "A busca na web não trouxe nada, então isto é só o que diz o seu documento.",
-    ]
+    /// Under an answer from a kept document, when the web was asked for too and gave nothing (`FollowUpSplit`, which
+    /// has to know these words).
+    static let documentOnly = FollowUpSplit.documentOnlyLines
 
     static let notInDocuments = [
         "en": "I couldn't find that in your documents.",

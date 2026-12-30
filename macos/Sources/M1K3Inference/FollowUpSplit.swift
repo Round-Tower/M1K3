@@ -32,6 +32,8 @@
 //  Golden Gate Mini's variants stayed in the bubble, were read aloud and replayed into the
 //  next turn's history (launch snag list). Test-pinned incl. the mid-sentence non-match.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — the app's sources block survives the trailer. Confidence 0.9.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `documentOnlyLines`: the app's line after a trailer stays with the
+//  answer. Confidence 0.9.
 
 import Foundation
 
@@ -40,6 +42,15 @@ public enum FollowUpSplit {
     /// literal so the live and post-stream splitters can't drift apart.
     public static let sentinel = "FOLLOWUPS:"
     static let maxFollowUps = 3
+    /// The app's line under an answer from a kept document, when the web was asked for too and gave nothing. Appended
+    /// after the model has finished, like the sources block, so the split has to know it.
+    public static let documentOnlyLines = [
+        "en": "This is only what your document says. Nothing from the web is in it.",
+        "de": "Das ist nur, was in deinem Dokument steht. Aus dem Web ist nichts dabei.",
+        "fr": "C'est seulement ce que dit ton document. Rien ne vient du web.",
+        "es": "Esto es solo lo que dice tu documento. No incluye nada de la web.",
+        "pt": "Isto é só o que diz o seu documento. Não há nada da web.",
+    ]
     static let maxQuestionLength = 150
 
     /// Separate the trailing follow-up trailer from the answer. Both parts are
@@ -56,7 +67,9 @@ public enum FollowUpSplit {
         let trailer = text[label.upperBound...]
         // The app adds its links after the model has finished, so on a web answer they sit behind the trailer: they
         // belong to the answer, and left in the payload they broke the list too.
-        let sources = trailer.firstMatch(of: sourcesBlock)?.range.lowerBound ?? trailer.endIndex
+        let block = trailer.firstMatch(of: sourcesBlock)?.range.lowerBound
+        let line = documentOnlyLines.values.compactMap { trailer.range(of: $0)?.lowerBound }.min()
+        let sources = [block, line].compactMap(\.self).min() ?? trailer.endIndex
         let payload = String(trailer[..<sources]).trimmingCharacters(in: .whitespacesAndNewlines)
         let links = String(trailer[sources...]).trimmingCharacters(in: .whitespacesAndNewlines)
         return ([answer, links].filter { !$0.isEmpty }.joined(separator: "\n\n"), parseFollowUps(payload))

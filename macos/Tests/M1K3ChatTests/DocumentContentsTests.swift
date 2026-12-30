@@ -7,6 +7,8 @@
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-30, Confidence 0.85. Prior: none (new file).
 //  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `someoneSaid` (#744). Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — (review of the branch) determiners, other people's reports,
+//  now-words, the named chunk. Confidence 0.85.
 
 import Foundation
 import M1K3Agent
@@ -153,6 +155,46 @@ struct NamedDocumentTests {
         ] {
             #expect(!AgentRAGResponder.staysWithTheDocument(question, chunks: notes), Comment(rawValue: question))
         }
+    }
+
+    @Test("the determiner next to the noun names the document, not the one that opens the phrase", arguments: [
+        "What's the rent in my lease?", "What's the deposit in my lease?", "what are the actions in my notes?",
+    ])
+    func nearestDeterminer(question: String) {
+        let chunks = kept("Apartment lease notes", "Rent and deposit. Actions.")
+        #expect(AgentRAGResponder.staysWithTheDocument(question, chunks: chunks), Comment(rawValue: question))
+    }
+
+    @Test("in English, a question that names no document of the person's holds none", arguments: [
+        "According to Daft's report, what is the average rent in Cork?",
+        "According to a recent report, how many homes are vacant?", "Summarise a report on Irish housing",
+    ])
+    func noDocumentOfTheirs(question: String) {
+        let chunks = kept("Apartment lease", "A report on rent and homes.")
+        #expect(!AgentRAGResponder.staysWithTheDocument(question, chunks: chunks), Comment(rawValue: question))
+    }
+
+    @Test("the other languages' \"my\" forms still hold")
+    func theirsInAnotherLanguage() {
+        #expect(AgentRAGResponder.staysWithTheDocument("Was steht in meinem Mietvertrag?", chunks: kept("Mietvertrag", "Katzen.")))
+    }
+
+    @Test("the named document's own text is what goes in the prompt, even when it was kept second")
+    func theNamedOne() {
+        let chunks = kept("Sales report", "Widgets rose.") + kept("Apartment lease", String(repeating: "Cats allowed. ", count: 90))
+        let text = AgentRAGResponder.keptDocumentText("what does my lease say about pets?", chunks: chunks)
+        #expect(text.hasPrefix("[Apartment lease]"))
+        #expect(text.hasSuffix("Cats allowed. "), "one whole chunk at least")
+        #expect(!text.contains("Widgets"))
+    }
+
+    @Test("an everyday word the router reads as \"now\" is no wish for the web", arguments: [
+        "what's the price in my lease?", "what does my lease say about notice today?", "what news does my lease mention?",
+    ])
+    func nowWordsStayHome(question: String) {
+        let chunks = kept("Apartment lease", "Price, notice and news.")
+        #expect(!ToolDispatch.wantsTheWebToo(question), Comment(rawValue: question))
+        _ = chunks
     }
 
     @Test("another document, none at all, or a wish for the web doesn't hold it")
