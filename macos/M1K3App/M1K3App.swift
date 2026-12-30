@@ -140,8 +140,8 @@ struct M1K3App: App {
             // toolbar strip adds 52 pt above this content frame, and
             // `.windowResizability(.contentSize)` below makes the window follow.
             .frame(
-                width: ScreengrabHarness.current.isActive ? CGFloat(ScreengrabHarness.macWindowWidth) : nil,
-                height: ScreengrabHarness.current.isActive ? CGFloat(ScreengrabHarness.macContentHeight) : nil
+                width: ScreengrabHarness.current.isActive ? CGFloat(ScreengrabHarness.current.macWindow.width) : nil,
+                height: ScreengrabHarness.current.isActive ? CGFloat(ScreengrabHarness.current.macWindow.contentHeight) : nil
             )
             // No forced colour scheme: M1K3 follows the system appearance. The
             // surface is pure adaptive Liquid Glass (GlassBackground) that refracts

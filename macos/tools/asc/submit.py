@@ -47,6 +47,8 @@ nothing to do" for iOS (so `--platform ALL` would have sent the Mac alone and ex
 an event. Now a queued one without this version is named and left alone, `cancel` takes the holder or refuses, and a
 queued one holding another version refuses the submit. An unsent event draft is still adopted (#605). Confidence 0.8
 (pinned against a fake App Store Connect, and both dry runs read right against the live record).
+Review: Kev + claude-opus-5-6, 2026-12-30 — the submission holding the version is always the one, so a half-sent
+release resumes beside an event's unsent draft (review on #1052). Confidence 0.85.
 Open: whether ASC takes a version submission beside a queued event-only one. If it refuses at create or at add item,
 nothing is sent; if only at send, `--platform ALL` has already sent the Mac and says PARTIAL.
 Review: Kev + claude-opus-5-6, 2026-12-30 (pre-push review fold) — a version reading READY_FOR_REVIEW is sent from the
@@ -157,9 +159,9 @@ def submission_for(
     The one holding the version comes first, then an unsent one, then a CANCELING one to wait for;
     never one of `left_alone`. On iOS an unsent one includes the platform-less draft Add for Review
     makes for an event (#605), which the first iOS version must ride. Such a draft beside an unsent
-    iOS one raises DraftConflict naming both."""
+    iOS one, neither holding the version, raises DraftConflict naming both."""
     holder = holder_of(subs, platform, version_id, items_of)
-    if holder is not None and holder["attributes"]["state"] not in UNSENT_STATES:
+    if holder is not None:
         return holder
     apart = left_alone(subs, platform, version_id, items_of)
     joinable = [s for s in _on_platform(subs, platform, items_of) if s not in apart]
@@ -168,7 +170,7 @@ def submission_for(
     if len({s["attributes"].get("platform") for s in unsent}) > 1:
         names = ", ".join(f"{s['id'][:8]} ({s['attributes'].get('platform') or 'no platform'})" for s in unsent)
         raise DraftConflict(f"two unsent {platform} submissions: {names}; resolve one in App Store Connect")
-    return holder or next(iter(unsent + joinable), None)
+    return next(iter(unsent + joinable), None)
 
 
 def contents(items: list[dict[str, Any]]) -> str:

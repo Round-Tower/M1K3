@@ -30,7 +30,7 @@ const { execFileSync } = require("child_process");
 const crypto = require("crypto");
 const { TARGETS, BRAND, OUT, PLATES, ROOT } = require("./config.js");
 const { lifeSVG } = require("./life.js");
-const { PORTRAIT, ANSWERS, LANDSCAPE, PLATE_MASKS } = require("./frames.js");
+const { PORTRAIT, ANSWERS, MAC_ANSWERS, LANDSCAPE, PLATE_MASKS } = require("./frames.js");
 const {
   LOCALES,
   COPY,
@@ -689,7 +689,7 @@ function landscape(target, fr, c, T, W, H, u) {
       throw new Error(`unknown landscape layout ${fr.layout}`);
   }
   const lifts = liftsFor(fr, target).map((L) => lift(target, L, fr.plate || (fr.plates || [])[0])).join("");
-  return `<div class="stage${fr.billboard ? " bb" : ""}">${inner}${lifts}<div class="grain"></div><div class="crt"></div></div>`;
+  return `<div class="stage${fr.billboard ? " bb" : ""}${MAC_ANSWERS.includes(fr) ? " clean" : ""}">${inner}${lifts}<div class="grain"></div><div class="crt"></div></div>`;
 }
 
 // iPhone Duo (Kev, 2026-11-03: "simple whole screen"): the type block and the WHOLE capture in a Duo
@@ -744,7 +744,7 @@ const NEEDS = {
 // iPhone and iPad in a locale with 2.0 copy draw the answer set; the Duo and every other locale keep PORTRAIT.
 const answersFor = (target, locale) => ANSWER_COPY[locale]?.[target];
 const framesFor = (target, locale) =>
-  answersFor(target, locale) ? ANSWERS : (TARGETS[target].orient === "portrait" || TARGETS[target].frames === "portrait" ? PORTRAIT : LANDSCAPE).filter(
+  answersFor(target, locale) ? (target === "mac" ? MAC_ANSWERS : ANSWERS) : (TARGETS[target].orient === "portrait" || TARGETS[target].frames === "portrait" ? PORTRAIT : LANDSCAPE).filter(
     (fr) => !fr.targets || fr.targets.includes(target) || fr.targets.includes(like(target)),
   );
 function copyFor(target, locale, fr) {

@@ -37,6 +37,8 @@
 # Review: Kev + claude-opus-5-5, 2026-11-25 — `ask-documents` on the Mac (a real grounded answer for frame 05); the
 # Context senses and Spotlight launch at their shipped OFF (09 shows the Privacy pane whole); the app now pins the
 # window at its first-launch 1280×800, so plates are 2560×1600. Confidence 0.7.
+# Review: Kev + claude-opus-5-6, 2026-12-30 — `answer`, `web-answer` and `voice-answer` on the Mac, each on an empty
+# library; QUESTION, WEB and WAIT for auditions. Confidence 0.75.
 set -u
 here=${0:A:h}
 source ${here:h}/l10n-args.zsh   # l10n_args + l10n_suffix from PSEUDO / RTL / LOCALE (empty by default)
@@ -47,6 +49,7 @@ S=${TMPDIR:-/tmp}/m1k3-direct-capture; mkdir -p $S
 for tool in ax winlist wheel; do
   [[ $S/$tool -nt $here/$tool.swift ]] || swiftc -O $here/$tool.swift -o $S/$tool || exit 2
 done
+noFace=(-chat.avatarDisplay off)
 RUN=capture-$(date +%s)
 cd $S
 log() { print -r -- "$(date +%H:%M:%S) $*"; }
@@ -58,10 +61,10 @@ front() { osascript -e "tell application \"System Events\" to set frontmost of (
 waitFor() { local p=$1 needle=$2 t=${3:-90}; for i in $(seq 1 $t); do $S/ax $p find "$needle" >/dev/null 2>&1 && return 0; sleep 1; done; log "timeout waiting for [$needle]"; return 1; }
 launch() { # plate companion hasChosen [extra args...]
   local plate=$1 comp=$2 chosen=$3; shift 3
-  M1K3_SCREENGRAB=1 M1K3_SCREENGRAB_PLATE=$plate M1K3_SCREENGRAB_RUN=$RUN M1K3_SCREENGRAB_ALLOW_LIVE=1 \
+  M1K3_SCREENGRAB=1 M1K3_SCREENGRAB_QUESTION=${QUESTION:-} M1K3_SCREENGRAB_PLATE=$plate M1K3_SCREENGRAB_RUN=$RUN M1K3_SCREENGRAB_ALLOW_LIVE=1 \
     $APP -hasChosenBrain $chosen -selectedBrain lil -voiceMode.companion $comp -companion.shadingStyle off \
     -brainServe.enabled NO -notchHUD.enabled NO -mcpServer.enabled NO -memoryAutoCapture NO -readingMode serif -avatar.seasonalLooks NO \
-    -ApplePersistenceIgnoreState YES -chatEgressAllowed NO -webSearchEnabled YES \
+    -ApplePersistenceIgnoreState YES -chatEgressAllowed NO -webSearchEnabled ${WEB:-YES} \
     -contextTools.battery NO -contextTools.calendar NO -contextTools.location NO -contextTools.locationPrecise NO \
     -spotlight.indexingEnabled NO -showGenerationStats NO -introduction.dismissed YES \
     -chat.autoSpeak NO "$@" "${l10n_args[@]}" > $S/plate-$plate.log 2>&1 &
@@ -81,6 +84,24 @@ trap 'osascript -e "tell application \"System Events\" to set visible of every p
 # PLATES=a,b shoots only those plate files (the warm-up always runs: a fresh run token needs its seed).
 want() { [[ -z ${PLATES:-} ]] || [[ ",$PLATES," == *",$1,"* ]]; }
 
+# The 2.0 answer plates (2026-12-30): real turns on an empty library, so each gets its own run token (a fresh root)
+# and they run before the persona's seed. READ every answer before it ships. QUESTION="..." auditions another.
+# `answer` is the works-offline frame, so web search is off for it.
+# The face sits behind the chat, and a real answer covers its head: the web and document frames use the app's own
+# "Hide avatar" (the ••• menu). `answer` keeps it, in the first-launch window, where the whole fox shows.
+fresh() { RUN=capture-$1-$(date +%s); }
+want answer && { fresh answer; p=$(WEB=NO launch answer PhosphorFox YES); sleep ${WAIT:-60}; shoot $p answer; quitApp; }
+want web-answer && { fresh web; p=$(launch web-answer PhosphorFox YES $noFace); sleep ${WAIT:-75}; shoot $p web-answer; quitApp; }
+# voice-answer: a burst, as voice-speaking below; pick the frame ($S/voice-answer-NN.png) and copy it over.
+if want voice-answer; then
+  fresh voice; p=$(launch voice-answer PhosphorFox YES); w=$(mainWin $p); front $p; sleep 8
+  for k in $(seq -w 1 40); do screencapture -x -o -l $w $S/voice-answer-$k.png; sleep 0.8; done
+  cp $S/voice-answer-20.png $OUT/voice-answer.png; quitApp
+fi
+# Only those asked for: no need to seed the persona.
+[[ -n ${PLATES:-} && -z ${${${(s:,:)PLATES}:#answer}:#(web-answer|voice-answer)} ]] && { log CAPTURE_DONE; exit 0; }
+RUN=capture-$(date +%s)
+
 log "warm-up: fresh root + seed ($RUN)"
 p=$(launch chat PhosphorFox YES); sleep 75; quitApp
 
@@ -88,7 +109,7 @@ p=$(launch chat PhosphorFox YES); sleep 75; quitApp
 # brain answers with its source (Mac frame 05; the Documents list alone was an empty window). Up to 120 s
 # for the source chip ("Lair"), then 30 s for the stream to settle; a timeout is logged and the plate is
 # still shot, so read it, and re-run with PLATES=ask-documents if the answer is unfinished.
-want ask-documents && { p=$(launch ask-documents PhosphorFox YES); waitFor $p "Lair" 120; sleep 30; shoot $p ask-documents; quitApp; }
+want ask-documents && { p=$(launch ask-documents PhosphorFox YES $noFace); waitFor $p "Lair" 120; sleep 30; shoot $p ask-documents; quitApp; }
 
 for plate in chat documents memories; do
   want $plate || continue

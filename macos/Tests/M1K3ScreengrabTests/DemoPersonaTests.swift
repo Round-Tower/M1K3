@@ -50,6 +50,14 @@ struct DemoPersonaTests {
         #expect(all.contains("original roofline"), "the roofline line is what the voice plates recall")
     }
 
+    /// Web search ships on, so a memory on a store frame can't say nothing is ever sent (2026-12-30).
+    @Test func noMemoryClaimsNothingLeaves() {
+        let all = DemoPersona.allMemories.map { $0.text.lowercased() }.joined(separator: "\n")
+        for claim in ["phone home", "to a server", "web search stays off"] {
+            #expect(!all.contains(claim), "\(claim)")
+        }
+    }
+
     @Test func theDictationMakesHimIntroduceHimselfFromMemory() {
         let d = DemoPersona.listeningDictation
         #expect(d.hasPrefix("introduce yourself"))

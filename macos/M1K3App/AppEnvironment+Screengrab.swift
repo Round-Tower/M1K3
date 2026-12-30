@@ -15,6 +15,8 @@
 //  Mac frame 05 shows a real grounded answer, not an empty Documents list. TDD_SKIP: launch beat,
 //  verified by capture. Confidence 0.75.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — home-answer asks nothing on the Mac: it is the serving side. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — the Mac honours `seedsPersona` as the phone does: an answer plate starts with
+//  nothing kept, so the demo notes can't turn up in an answer that isn't about them. Confidence 0.8.
 //
 
 import Foundation
@@ -66,7 +68,7 @@ extension AppEnvironment {
 
     /// Synchronous, from init, BEFORE `ChatSession` reads the most recent row.
     static func seedScreengrabHistory(into history: (any ChatHistoryPersisting)?, root: URL) {
-        guard ScreengrabHarness.current.isActive, let history else { return }
+        guard ScreengrabHarness.current.isActive, ScreengrabHarness.current.seedsPersona, let history else { return }
         do {
             try DemoSeeder.seedHistory(into: history, root: root)
         } catch {
@@ -77,7 +79,7 @@ extension AppEnvironment {
     /// Memories + documents ride the embedder, so they land as a launch task;
     /// the Documents/Memories plates wait on their rows appearing.
     func seedScreengrabKnowledgeIfActive(root: URL) {
-        guard ScreengrabHarness.current.isActive else { return }
+        guard ScreengrabHarness.current.isActive, ScreengrabHarness.current.seedsPersona else { return }
         // DETACHED: a plain Task here inherits the main actor, and the MLX
         // embedder's first embed (model load) would then block the main thread
         // for tens of seconds — long enough for XCTest's launch to give up on
@@ -114,7 +116,7 @@ extension AppEnvironment {
     /// corpus (the seed is a detached launch task, so a turn sent at ready retrieves nothing), then
     /// type the question into a NEW chat, so the frame is a real grounded answer and its source.
     private func askScreengrabQuestion(_ question: String) async {
-        let seeded = DemoPersona.documents.count
+        let seeded = ScreengrabHarness.current.seedsPersona ? DemoPersona.documents.count : 0
         func indexed() -> Bool {
             ((try? store.itemCount()) ?? 0) >= seeded
         }

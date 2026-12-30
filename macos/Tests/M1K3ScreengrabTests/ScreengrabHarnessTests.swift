@@ -442,5 +442,14 @@ struct ScreengrabMacWindowTests {
         #expect(ScreengrabHarness.macWindowHeight == 800)
         #expect(ScreengrabHarness.macContentHeight == 748)
         #expect(ScreengrabHarness.macWindowWidth * 10 == ScreengrabHarness.macWindowHeight * 16)
+        // The answer plates use a smaller window of the same shape, so the words read at store size.
+        let answers: Set<ScreengrabPlate> = [.webAnswer, .voiceAnswer, .askDocuments]
+        for plate in ScreengrabPlate.allCases {
+            let window = ScreengrabHarness(environment: [
+                "M1K3_SCREENGRAB": "1", "M1K3_SCREENGRAB_PLATE": plate.rawValue,
+            ]).macWindow
+            #expect(window.width == (answers.contains(plate) ? 1024 : 1280), "\(plate.rawValue)")
+            #expect(window.width * 10 == (window.contentHeight + 52) * 16, "\(plate.rawValue)")
+        }
     }
 }

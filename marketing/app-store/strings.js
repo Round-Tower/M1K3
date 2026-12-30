@@ -1495,9 +1495,23 @@ const answers = (device) => ({
     sub: `Which ones you can pick depends on your ${device}'s memory.`,
   },
 });
+// The Mac's 2.0 frames (frames.js MAC_ANSWERS). 07 names the choice, because web search ships on; 06 names no
+// model maker, as on the phone.
+const MAC_ANSWER_COPY = {
+  "01_offline": { eyebrow: "On-device AI · no account", h1: "Local AI<br>that works<br>offline." },
+  "02_voice": { eyebrow: "Live voice · on your Mac", h1: "Talk to it.<br><dim>It talks back.</dim>" },
+  "03_notes-pdfs": { eyebrow: "Notes · PDFs · on-device", h1: "Ask your<br>PDFs and<br>notes.", sub: "Answers from your own files, on&nbsp;your&nbsp;Mac." },
+  "04_web": { eyebrow: "Web search · sources shown", h1: "Looks things up<br><dim>when you're<br>online.</dim>" },
+  "05_memories": { eyebrow: "Memory · on-device", h1: "It remembers.<br><dim>You can read<br>every memory.</dim>" },
+  "06_brains": { eyebrow: "Local LLM · on-device models", h1: "Pick a brain.<br><dim>It runs on<br>your Mac.</dim>", sub: "Which ones you can pick depends on your&nbsp;Mac's&nbsp;memory." },
+  "07_private": { eyebrow: "Private by design", h1: "No account.<br>No tracking.<br><dim>You choose what<br>goes online.</dim>", sub: "Apple's label for M1K3: Data&nbsp;Not&nbsp;Collected." },
+  "08_faces": { eyebrow: "Four to choose from", h1: "Pick a face.", tiles: ["Fox", "Gecko", "Inkfish", "Colobus"] },
+  "09_sky": { eyebrow: "Memory · on-device", h1: "Your memory,<br><dim>as a sky.</dim>", sub: "Every dot is something it&nbsp;remembers." },
+  "10_you-approve": { eyebrow: "Agent scripts · on this Mac", h1: "It proposes.<br><dim>You approve.</dim>", sub: "Only the exact bytes you approved ever&nbsp;run." },
+};
 const ANSWER_COPY = {
-  "en-US": { ios: answers("iPhone"), ipad: answers("iPad") },
-  "en-GB": { ios: answers("iPhone"), ipad: answers("iPad") },
+  "en-US": { ios: answers("iPhone"), ipad: answers("iPad"), mac: MAC_ANSWER_COPY },
+  "en-GB": { ios: answers("iPhone"), ipad: answers("iPad"), mac: MAC_ANSWER_COPY },
 };
 const ANSWER_LOCALES = Object.keys(ANSWER_COPY);
 
