@@ -4,6 +4,7 @@ NEW IN 2.0
 • A warmer, quicker Mini. On Apple Intelligence devices, Mini talks in plain, friendly words, and full answers took about half as long in our tests.
 • Straight answers from hello. Ask Mini "do you work offline?" or "is this free?" and I just tell you. Sums are worked out exactly, on every brain.
 • Tidier web answers. My searches use the right year, skip pages that come up blank, and list each source once.
+• See everything I remember. Every memory I keep is now in one list you can read.
 • The fox makes itself at home. When it's quiet, the fox sits, then lies down. Turn it with your finger in a voice chat, or before you start typing.
 • Tap once to listen, again to stop. The speaker under an answer turns into a Stop button while I read.
 • See what's behind each brain. The brain menu now names the model, like Qwen3.5 4B for Lil.

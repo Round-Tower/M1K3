@@ -3,6 +3,7 @@ NOUVEAU DANS LA 2.0
 • Lil est prêt quand tu m’ouvres. Dans les versions 1.6.1 et 1.6.2, mon plus grand cerveau pouvait rester bloqué au lancement et ne jamais se charger. Maintenant, il se charge tout seul.
 • Un Mini plus chaleureux et plus rapide. Sur les appareils compatibles Apple Intelligence, Mini parle avec des mots simples et amicaux, et ses réponses complètes ont pris environ deux fois moins de temps dans nos tests.
 • Des réponses web plus nettes. Mes recherches visent la bonne année, sautent les pages qui restent vides et citent chaque source une seule fois.
+• Vois tout ce que je retiens. Chaque souvenir que je garde est maintenant dans une seule liste, que tu peux lire.
 • Le renard prend ses aises. Quand tout est calme, il s’assoit, puis il se couche. Fais-le tourner du doigt en mode vocal, ou avant de commencer à écrire.
 • Touche une fois pour écouter, une autre pour arrêter. Le haut-parleur sous une réponse devient un bouton d’arrêt pendant que je lis.
 • Découvre ce qu’il y a derrière chaque cerveau. Le menu des cerveaux affiche maintenant le nom du modèle, comme Qwen3.5 4B pour Lil.

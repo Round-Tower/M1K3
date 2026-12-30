@@ -3,6 +3,7 @@ NOVIDADES DA 2.0
 • O Lil está pronto quando você me abre. Nas versões 1.6.1 e 1.6.2, meu cérebro maior podia travar ao abrir o app e nunca carregar. Agora ele carrega sozinho.
 • Um Mini mais caloroso e mais rápido. Em aparelhos com Apple Intelligence, o Mini fala com palavras simples e simpáticas, e as respostas completas levaram cerca de metade do tempo nos nossos testes.
 • Respostas da web mais limpas. Minhas buscas usam o ano certo, pulam páginas que vêm em branco e listam cada fonte uma vez só.
+• Veja tudo o que eu lembro. Cada lembrança que guardo agora está em uma única lista que você pode ler.
 • A raposa fica à vontade. Quando está tudo quieto, ela senta e depois deita. Gire com o dedo no modo de voz, ou antes de começar a digitar.
 • Toque uma vez para ouvir, outra para parar. O alto-falante embaixo da resposta vira um botão de parar enquanto eu leio.
 • Veja o que há por trás de cada cérebro. O menu de cérebros agora mostra o nome do modelo, como Qwen3.5 4B no Lil.

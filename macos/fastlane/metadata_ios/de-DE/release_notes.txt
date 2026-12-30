@@ -3,6 +3,7 @@ NEU IN 2.0
 • Lil ist bereit, wenn du mich öffnest. In 1.6.1 und 1.6.2 konnte mein größeres Hirn beim Öffnen hängen bleiben und nie laden. Jetzt lädt es von selbst.
 • Mini ist herzlicher und schneller. Auf Geräten mit Apple Intelligence redet Mini in einfachen, freundlichen Worten, und ganze Antworten brauchten in unseren Tests etwa halb so lang.
 • Aufgeräumtere Antworten aus dem Web. Meine Suchen nehmen das richtige Jahr, überspringen Seiten, die leer bleiben, und nennen jede Quelle nur einmal.
+• Sieh alles, was ich mir merke. Jede Erinnerung, die ich behalte, steht jetzt in einer Liste, die du lesen kannst.
 • Der Fuchs macht es sich gemütlich. Wird es still, setzt er sich und legt sich dann hin. Dreh ihn mit dem Finger, im Sprachmodus oder bevor du lostippst.
 • Einmal tippen zum Anhören, noch einmal zum Stoppen. Der Lautsprecher unter einer Antwort wird zur Stopptaste, während ich vorlese.
 • Sieh, was in jedem Hirn steckt. Das Hirnmenü nennt jetzt das Modell, bei Lil zum Beispiel Qwen3.5 4B.
