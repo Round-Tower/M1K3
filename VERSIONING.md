@@ -31,8 +31,7 @@ A hotfix bumps the version on its own branch, so master can pass over a number
 | Desktop (Compose, unshipped) | `app/composeApp/build.gradle.kts` → `packageVersion` | — |
 
 The App Store Connect **version string must match `MARKETING_VERSION`
-exactly** when creating/submitting a store version (the current draft record
-should read `1.0.0`).
+exactly** when creating/submitting a store version.
 
 ## Release checklist (versioning part)
 
