@@ -12,9 +12,11 @@ one-liner. The state machine, once, with the shapes the launch day proved:
   status                          every submission per platform, newest first, with items
   submit --platform P [--confirm] create a submission if none is live → add the platform's
                                   newest version as its item if missing → submitted:true.
-                                  A queued one (WAITING_FOR_REVIEW / IN_REVIEW) is nothing
-                                  to do. Dry-run prints the plan without --confirm.
-  cancel --platform P [--confirm] canceled:true on the live submission (CANCELING →
+                                  One already with Apple (WAITING_FOR_REVIEW / IN_REVIEW)
+                                  is nothing to do only when it holds this version.
+                                  Dry-run prints the plan without --confirm.
+  cancel --platform P [--confirm] canceled:true on the live submission that holds the
+                                  version, never an event's own (CANCELING →
                                   COMPLETE; the version reads DEVELOPER_REJECTED, then
                                   editable). The queue position is the price.
 
@@ -39,6 +41,14 @@ appEvent (what Add for Review on an in-app event makes) is the iOS submission; b
 it refuses naming both; `status` lists it under IOS; items are read with their appEvent. Confidence
 0.7 (pinned on the live 1.1 shape; UNVERIFIED that ASC takes the version item into that draft over
 the API, or whether it first wants `platform: IOS` set — the UI did it on 2026-10-14).
+Review: Kev + claude-opus-5-6, 2026-12-30 — a submission stands for a version only if it holds it. Two event-only iOS
+submissions were WAITING_FOR_REVIEW, and the newest live one was taken without reading its items: `submit` said "already,
+nothing to do" for iOS (so `--platform ALL` would have sent the Mac alone and exited 0) and `cancel` offered to withdraw
+an event. Now a queued one without this version is named and left alone, `cancel` takes the holder or refuses, and a
+queued one holding another version refuses the submit. An unsent event draft is still adopted (#605). Confidence 0.8
+(pinned against a fake App Store Connect, and both dry runs read right against the live record).
+Open: whether ASC takes a version submission beside a queued event-only one. If it refuses at create, nothing is sent;
+if only at send, `--platform ALL` has already sent the Mac and says PARTIAL.
 """
 
 from __future__ import annotations
@@ -48,6 +58,7 @@ import json
 import sys
 import time
 from collections.abc import Callable
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +72,7 @@ from precheck import (  # no cycle: precheck never imports submit
 # the same string on two resources: here it means "an item is prepared, nothing sent".)
 LIVE_STATES = ("READY_FOR_REVIEW", "UNRESOLVED_ISSUES", "WAITING_FOR_REVIEW", "IN_REVIEW")
 QUEUED_STATES = ("WAITING_FOR_REVIEW", "IN_REVIEW")
+UNSENT_STATES = tuple(s for s in LIVE_STATES if s not in QUEUED_STATES)
 # Transitional: a cancel in flight. Not live (nothing to cancel or submit), not gone either —
 # creating a second submission beside it is the one thing `submit` must not do.
 WAITING_STATES = ("CANCELING",)
@@ -71,6 +83,7 @@ SHIPPING_PLATFORMS = ("MAC_OS", "IOS")
 # verify_build.py stamps a build here once it has run on this Mac; `submit` reads it.
 STAMP_DIR = Path("~/.cache/m1k3-release").expanduser()
 MIN_WHY = 10  # a reason, not a token
+ItemsOf = Callable[[str], list[dict[str, Any]]]
 
 
 # --------------------------------------------------------------------------- #
@@ -79,15 +92,11 @@ MIN_WHY = 10  # a reason, not a token
 
 
 class DraftConflict(Exception):
-    """Two live iOS submissions: an event's platform-less draft and an IOS one."""
+    """Two unsent iOS submissions: an event's platform-less draft and an IOS one."""
 
 
 def _live(s: dict[str, Any]) -> bool:
     return s["attributes"].get("state") in LIVE_STATES + WAITING_STATES
-
-
-def _live_now(s: dict[str, Any]) -> bool:
-    return s["attributes"].get("state") in LIVE_STATES
 
 
 def platformless(subs: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -95,40 +104,78 @@ def platformless(subs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [s for s in subs if s["attributes"].get("platform") is None and _live(s)]
 
 
-def draft_label(items: list[dict[str, Any]]) -> str:
-    return "no platform: an event's draft" if has_event(items) else "no platform"
-
-
 def has_event(items: list[dict[str, Any]]) -> bool:
     return any((((i.get("relationships") or {}).get("appEvent") or {}).get("data") or {}).get("id") for i in items)
 
 
-def submission_for(
-    subs: list[dict[str, Any]], platform: str, items_of: Callable[[str], list[dict[str, Any]]] | None = None
-) -> dict[str, Any] | None:
-    """The one live submission for `platform` (ASC allows one at a time); terminal
-    states (COMPLETE, CANCELING, …) never count, however new.
-
-    For IOS, given `items_of`, a platform-less live draft holding an appEvent is the iOS
-    draft too (#605): Add for Review on an event makes one, and the first iOS version must
-    ride it. Beside an IOS draft it raises DraftConflict naming both."""
+def _on_platform(
+    subs: list[dict[str, Any]], platform: str, items_of: ItemsOf
+) -> list[dict[str, Any]]:
+    """The platform's live submissions, newest first. iOS also owns the platform-less ones that hold
+    an appEvent (#605): events are iPhone and iPad only."""
     live = [s for s in subs if s["attributes"].get("platform") == platform and _live(s)]
-    if platform == "IOS" and items_of is not None:
-        drafts = [s for s in platformless(subs) if has_event(items_of(s["id"]))]
-        # A CANCELING one is going away: two LIVE ones are the conflict.
-        if any(_live_now(s) for s in drafts) and any(_live_now(s) for s in live):
-            names = ", ".join(f"{s['id'][:8]} ({s['attributes'].get('platform') or 'no platform'})" for s in drafts + live)
-            raise DraftConflict(f"two live iOS submissions: {names}; resolve one in App Store Connect")
-        live += drafts
-    live.sort(key=lambda s: s["attributes"].get("submittedDate") or "", reverse=True)
-    return live[0] if live else None
+    if platform == "IOS":
+        live += [s for s in platformless(subs) if has_event(items_of(s["id"]))]
+    return sorted(live, key=lambda s: s["attributes"].get("submittedDate") or "", reverse=True)
+
+
+def holder_of(
+    subs: list[dict[str, Any]], platform: str, version_id: str, items_of: ItemsOf
+) -> dict[str, Any] | None:
+    """The live submission that holds this version: the only one `cancel` may touch."""
+    return next((s for s in _on_platform(subs, platform, items_of) if has_item(items_of(s["id"]), version_id)), None)
+
+
+def queued_beside(
+    subs: list[dict[str, Any]], platform: str, version_id: str, items_of: ItemsOf
+) -> list[dict[str, Any]]:
+    """The platform's submissions already with Apple that do NOT hold this version (an event sent on
+    its own). They stay where they are: nothing can be added to them."""
+    return [s for s in _on_platform(subs, platform, items_of)
+            if s["attributes"]["state"] in QUEUED_STATES and not has_item(items_of(s["id"]), version_id)]
+
+
+def submission_for(
+    subs: list[dict[str, Any]], platform: str, version_id: str, items_of: ItemsOf
+) -> dict[str, Any] | None:
+    """The live submission this version is in, or can still join; None means create one. Terminal
+    states (COMPLETE, …) never count, however new.
+
+    One with Apple already counts only when it holds this version: an event sent on its own is
+    neither the version's nor joinable. An unsent one is joined, and on iOS that includes the
+    platform-less draft Add for Review makes for an event (#605), which the first iOS version must
+    ride. Such a draft beside an unsent iOS one raises DraftConflict naming both."""
+    holder = holder_of(subs, platform, version_id, items_of)
+    if holder is not None and holder["attributes"]["state"] not in UNSENT_STATES:
+        return holder
+    joinable = [s for s in _on_platform(subs, platform, items_of) if s["attributes"]["state"] not in QUEUED_STATES]
+    # A CANCELING one is going away: two unsent ones are the conflict.
+    unsent = [s for s in joinable if s["attributes"]["state"] in UNSENT_STATES]
+    if len({s["attributes"].get("platform") for s in unsent}) > 1:
+        names = ", ".join(f"{s['id'][:8]} ({s['attributes'].get('platform') or 'no platform'})" for s in unsent)
+        raise DraftConflict(f"two unsent {platform} submissions: {names}; resolve one in App Store Connect")
+    return holder or next(iter(joinable), None)
+
+
+def contents(items: list[dict[str, Any]]) -> str:
+    """What a submission holds, in words: `status` and every message that names one."""
+    versions = [v[:8] for v in map(version_in, items) if v]
+    held = "version " + ", ".join(versions) if versions else ""
+    if has_event(items):
+        return f"{held}, an event" if held else "an event, no version"
+    return held or "no version"
+
+
+def named(subs: list[dict[str, Any]], items_of: ItemsOf) -> str:
+    return ", ".join(f"{s['id'][:8]} {s['attributes']['state']} ({contents(items_of(s['id']))})" for s in subs)
+
+
+def version_in(item: dict[str, Any]) -> str | None:
+    return (((item.get("relationships") or {}).get("appStoreVersion") or {}).get("data") or {}).get("id")
 
 
 def has_item(items: list[dict[str, Any]], version_id: str) -> bool:
-    return any(
-        (((i.get("relationships") or {}).get("appStoreVersion") or {}).get("data") or {}).get("id") == version_id
-        for i in items
-    )
+    return any(version_in(i) == version_id for i in items)
 
 
 def next_steps(
@@ -294,12 +341,9 @@ def run_status(platforms: tuple[str, ...]) -> int:
         print(f"== {platform}: {len(rows)} submission(s)")
         for s in rows[:6]:
             a = s["attributes"]
-            versions = ", ".join(
-                (i.get("relationships", {}).get("appStoreVersion", {}).get("data") or {}).get("id", "?")[:8]
-                for i in items_of(s["id"])
-            ) if a.get("state") in LIVE_STATES else "…"
-            tag = "" if a.get("platform") else f"  ({draft_label(items_of(s['id']))})"
-            print(f"   {s['id'][:8]} {a.get('state'):<20} {a.get('submittedDate') or '-':<26} items: {versions}{tag}")
+            held = contents(items_of(s["id"])) if a.get("state") in LIVE_STATES else "…"
+            tag = "" if a.get("platform") else "  (no platform)"
+            print(f"   {s['id'][:8]} {a.get('state'):<20} {a.get('submittedDate') or '-':<26} items: {held}{tag}")
     return 0
 
 
@@ -313,12 +357,13 @@ def prepare(platform: str, why: str | None) -> dict[str, Any]:
     if version is None:
         print(f"{platform}: no version to submit")
         return {"platform": platform, "problems": ["no version to submit"], "steps": ["already"]}
+    subs, read = submissions(), cache(items_of)
     try:
-        sub = submission_for(submissions(), platform, items_of)
+        sub = submission_for(subs, platform, version["id"], read)
     except DraftConflict as conflict:
         print(f"{platform}: {conflict}")
         return {"platform": platform, "problems": [str(conflict)], "steps": ["refused"]}
-    items = items_of(sub["id"]) if sub else []
+    items = read(sub["id"]) if sub else []
     steps = next_steps(sub, platform, version["id"], items)
     if sub is not None and sub["attributes"].get("platform") is None:
         print(f"   {platform}: adopting the event's platform-less draft {sub['id'][:8]} (#605)")
@@ -335,9 +380,24 @@ def prepare(platform: str, why: str | None) -> dict[str, Any]:
         elif not gate and platform != "MAC_OS":
             print(f"   gate: build {build} verified by its Mac run (same build, same source); "
                   f"the {platform} app itself is checked by hand on a device")
+    beside = queued_beside(subs, platform, version["id"], read)
+    if not steps[0].startswith("already"):
+        problems += [f"{named([s], read)}: another version is in review; it must finish or be canceled first"
+                     for s in beside if any(version_in(i) for i in read(s["id"]))]
     for step in steps:
         print(f"   {step}")
-    return {"platform": platform, "version": version, "sub": sub, "steps": steps, "problems": problems}
+    note = ""
+    if beside and not steps[0].startswith("already"):
+        note = (f"already with Apple without this version: {named(beside, read)}. They stay there. App Store Connect "
+                f"has taken an event beside a queued version (2026-12-11); a version beside a queued event is "
+                f"unproven, and it may refuse")
+        print(f"   note: {note}")
+    return {"platform": platform, "version": version, "sub": sub, "steps": steps, "problems": problems, "note": note}
+
+
+def because(plan: dict[str, Any]) -> str:
+    """The likely cause to print after a refusal, when other submissions were already with Apple."""
+    return f"\n      {plan['note']}" if plan.get("note") else ""
 
 
 def stage(plan: dict[str, Any]) -> str | None:
@@ -347,7 +407,7 @@ def stage(plan: dict[str, Any]) -> str | None:
         if step.startswith("create"):
             resp = call("POST", "/v1/reviewSubmissions", json=create_payload(plan["platform"]))
             if "_error" in resp:
-                print(f"   {plan['platform']}: create failed: {resp['_error']} {str(resp.get('_body', ''))[:200]}")
+                print(f"   {plan['platform']}: create failed: {resp['_error']} {str(resp.get('_body', ''))[:200]}{because(plan)}")
                 return None
             sub_id = resp["data"]["id"]
             print(f"   {plan['platform']}: created {sub_id[:8]}")
@@ -363,7 +423,7 @@ def stage(plan: dict[str, Any]) -> str | None:
 def send(plan: dict[str, Any], sub_id: str) -> bool:
     resp = call("PATCH", f"/v1/reviewSubmissions/{sub_id}", json=submit_payload(sub_id))
     state = None if "_error" in resp else resp.get("data", {}).get("attributes", {}).get("state")
-    print(f"   {plan['platform']}: submitted → {state or resp.get('_error')}")
+    print(f"   {plan['platform']}: submitted → " + (state or f"{resp.get('_error')} {str(resp.get('_body', ''))[:200]}{because(plan)}"))
     return state in QUEUED_STATES
 
 
@@ -395,15 +455,22 @@ def run_submit_all(platforms: tuple[str, ...], confirm: bool, why: str | None) -
 
 
 def run_cancel(platform: str, confirm: bool) -> int:
-    try:
-        sub = submission_for(submissions(), platform, items_of)
-    except DraftConflict as conflict:
-        print(f"{platform}: {conflict}")
+    """Cancel the submission holding this platform's version, and no other: an event sent on its own
+    keeps its place in the queue."""
+    version = latest_version(platform)
+    if version is None:
+        print(f"{platform}: no version, nothing canceled")
         return 1
+    subs, read = submissions(), cache(items_of)
+    sub = holder_of(subs, platform, version["id"], read)
     if not cancel_allowed(sub):
-        print(f"{platform}: no live submission to cancel")
+        state = f"is {sub['attributes']['state']} already" if sub else "is in no live submission"
+        print(f"{platform}: version {version['attributes']['versionString']} {state}; nothing canceled")
+        others = [s for s in _on_platform(subs, platform, read) if s is not sub]
+        if others:
+            print(f"   left alone: {named(others, read)}. Withdraw an event in App Store Connect")
         return 1
-    tag = "" if sub["attributes"].get("platform") else f" ({draft_label(items_of(sub['id']))}: the event leaves review too)"
+    tag = " (the event leaves review too)" if has_event(read(sub["id"])) else ""
     print(f"{platform}: submission {sub['id'][:8]} {sub['attributes']['state']}{tag} → canceled")
     if not confirm:
         print("dry-run — add --confirm to execute (the queue position is the price)")
@@ -454,10 +521,9 @@ def run_attach(platform: str, number: str, confirm: bool) -> int:
 
 
 def canceling(platform: str) -> bool:
-    try:
-        sub = submission_for(submissions(), platform, items_of)
-    except DraftConflict:
-        return False
+    """Is this platform's VERSION mid-cancel? An event's own cancel is nothing to wait for."""
+    version = latest_version(platform)
+    sub = holder_of(submissions(), platform, version["id"], cache(items_of)) if version else None
     return sub is not None and sub["attributes"].get("state") in WAITING_STATES
 
 
