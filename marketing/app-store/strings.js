@@ -9,7 +9,8 @@
 //   • Dry and factual. The contrast with cloud AI does the work; no names.
 //   • Never invent a number. "0 network calls" is what the app's own status
 //     line prints; "Data Not Collected" is Apple's label for this app.
-//   • The app UI and voice are English-only. Feature names (Brain at Home) and the
+//   • The 2.0 set's ten translations are in answers-l10n.js. The voice is English-only.
+//   • The app's voice is English-only. Feature names (Brain at Home) and the
 //     spoken word "please" stay English, and every non-English voice frame (03, 09)
 //     says the voice is English — checked below, loudly.
 //
@@ -17,6 +18,8 @@
 // <bdi>…</bdi> isolates a Latin run inside Arabic (ar-SA) so bidi can't reorder it.
 // COPY holds every frame id (the Mac-only 06b / 09_you-approve included);
 // MAC_OVERRIDES / IPAD_OVERRIDES merge over it for that target.
+
+const { L10N } = require("./answers-l10n.js");
 
 const LOCALES = ["en-US","en-GB","de-DE","es-ES","es-MX","fr-FR","ja","ko","pt-BR","zh-Hans","ru","ar-SA"];
 
@@ -1445,8 +1448,9 @@ const MAC_OVERRIDES = {
   }
 };
 
-// The 2.0 iPhone/iPad set (frames.js ANSWERS). A locale listed here renders that set on iPhone and iPad;
-// every other locale keeps COPY's frames. English only so far (Kev, 2026-12-28: English first).
+// The 2.0 set (frames.js ANSWERS, MAC_ANSWERS). A locale listed here renders it on iPhone, iPad, the Duo and
+// the Mac; a locale without an entry keeps COPY's frames. English is written here (approved first, Kev,
+// 2026-12-28); the other ten languages are answers-l10n.js, frame for frame.
 //   - No price word on a frame. Guideline 2.3.7: "screenshots … should not include prices", so "Free"
 //     stays in the description and the Get button says it.
 //   - 03's photos are qualified in the sub: they need Lil, or Mini on iOS 27.
@@ -1509,9 +1513,12 @@ const MAC_ANSWER_COPY = {
   "09_sky": { eyebrow: "Memory · on-device", h1: "Your memory,<br><dim>as a sky.</dim>", sub: "Every dot is something it&nbsp;remembers." },
   "10_you-approve": { eyebrow: "Agent scripts · on this Mac", h1: "It proposes.<br><dim>You approve.</dim>", sub: "Only the exact bytes you approved ever&nbsp;run." },
 };
+// The Duo is an iPhone: its pictures carry the iPhone's words.
+const answerSet = (phone, mac) => ({ ios: phone("iPhone", "iOS"), ipad: phone("iPad", "iPadOS"), mac, duo: phone("iPhone", "iOS"), "duo-outer": phone("iPhone", "iOS") });
 const ANSWER_COPY = {
-  "en-US": { ios: answers("iPhone"), ipad: answers("iPad"), mac: MAC_ANSWER_COPY },
-  "en-GB": { ios: answers("iPhone"), ipad: answers("iPad"), mac: MAC_ANSWER_COPY },
+  "en-US": answerSet(answers, MAC_ANSWER_COPY),
+  "en-GB": answerSet(answers, MAC_ANSWER_COPY),
+  ...Object.fromEntries(Object.entries(L10N).map(([loc, t]) => [loc, answerSet(t.phone, t.mac)])),
 };
 const ANSWER_LOCALES = Object.keys(ANSWER_COPY);
 
@@ -1817,6 +1824,7 @@ for (const loc of LOCALES) {
     ["ipad:09_hands-free", { ...COPY[loc]["09_hands-free"], ...IPAD_OVERRIDES[loc]?.["09_hands-free"] }],
     ["mac:03_voice", { ...COPY[loc]["03_voice"], ...MAC_OVERRIDES[loc]?.["03_voice"] }],
   ];
+  for (const [target, set] of Object.entries(ANSWER_COPY[loc] || {})) variants.push([`${target}:02_voice`, set["02_voice"]]);
   for (const [id, c] of variants)
     if (!c || !re.test(`${c.eyebrow} ${c.sub} ${c.h1}`))
       throw new Error(`strings.js: ${loc} ${id} must say the voice is English (${re})`);
