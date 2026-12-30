@@ -9,7 +9,6 @@ import app.m1k3.ai.assistant.history.SearchRepository
 import app.m1k3.ai.assistant.memory.MemoryDataSource
 import app.m1k3.ai.assistant.memory.MemoryRanker
 import app.m1k3.ai.assistant.platform.DeviceInfoProviderInterface
-import app.m1k3.ai.assistant.tools.ToolExecutionDataSource
 import app.m1k3.ai.domain.ai.services.GenerationConfigService
 import app.m1k3.ai.domain.chat.format.ChatFormat
 import app.m1k3.ai.domain.chat.services.ChatFormatter
@@ -75,13 +74,6 @@ val appModule =
             app.m1k3.ai.assistant.memory
                 .SqlMemoryBook(get(), params.getOrNull<String>() ?: "default")
         }
-
-        /**
-         * Tool execution data source
-         *
-         * Persistent log of every tool call for analytics and debug history.
-         */
-        singleOf(::ToolExecutionDataSource)
 
         /**
          * Search repository

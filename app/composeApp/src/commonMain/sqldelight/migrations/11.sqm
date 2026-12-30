@@ -1,0 +1,12 @@
+-- Migration 11 → 12: stop keeping a log of tool calls.
+--
+-- ToolExecution stored the person's whole message and the tool's output for every web search and
+-- other tool, with no link to its chat (message_id was always NULL). Deleting a chat left them
+-- behind, and nothing in the app ever read them back.
+--
+-- SQLite: nothing references ToolExecution as a FK target. Safe, one-way drop, same shape as
+-- migrations 7 to 9. The rows go with the table.
+--
+-- Signed: Kev + claude-opus-5.6, 2026-12-30, Confidence 0.85 (ToolLogRetiredTest)
+
+DROP TABLE IF EXISTS ToolExecution;

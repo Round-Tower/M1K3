@@ -58,7 +58,6 @@ import app.m1k3.ai.assistant.sound.EarconPlayer
 import app.m1k3.ai.assistant.sound.MannerlySpeaker
 import app.m1k3.ai.assistant.sound.SpeakingState
 import app.m1k3.ai.assistant.tools.AndroidToolRegistry
-import app.m1k3.ai.assistant.tools.ToolExecutionDataSource
 import app.m1k3.ai.assistant.tts.AudioEffectsProcessor
 import app.m1k3.ai.assistant.tts.AudioPlayer
 import app.m1k3.ai.assistant.tts.KokoroTtsEngine
@@ -754,7 +753,6 @@ actual val platformModule =
                             .getUserFirstName()
                     }
                 },
-                toolExecutionDataSource = get<ToolExecutionDataSource>(),
                 // M1K3 Home (Kev, 2026-12-06): the brain sleeps after ten quiet minutes or on real
                 // memory pressure, and wakes on the next turn. App-scoped: it outlives the chat.
                 brainIdle = get<BrainIdleClock>(),
