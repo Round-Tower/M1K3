@@ -17,6 +17,8 @@
 //  can say one `ThinkAside` line before the quiet. Its label is the plain "Thinking…". Confidence 0.8.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `.wentToTheWeb`: a web read that came back, for the rule that keeps
 //  what the user said before on this device. Shows nothing. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — `traceLabel` says when the web search brought nothing back.
+//  Confidence 0.85.
 
 import Foundation
 
@@ -61,8 +63,14 @@ public enum ActivityLabeler {
     /// The transcript's persisted provenance line ("Used web search · date &
     /// time") — pinned here rather than composed in the View so the product
     /// string is testable.
-    public static func traceLabel(for tools: [String]) -> String {
-        "Used " + tools.map { displayName(forTool: $0) }.joined(separator: " · ")
+    /// `searchMissed`: the web search brought nothing back, so "Used web search" would claim what didn't happen.
+    public static func traceLabel(for tools: [String], searchMissed: Bool = false) -> String {
+        func used(_ names: [String]) -> String {
+            names.map { displayName(forTool: $0) }.joined(separator: " · ")
+        }
+        guard searchMissed, tools.contains("web_search") else { return "Used " + used(tools) }
+        let others = tools.filter { $0 != "web_search" }
+        return "Web search brought nothing back" + (others.isEmpty ? "" : " · used " + used(others))
     }
 
     /// Short noun for a tool in the transcript's persisted trace

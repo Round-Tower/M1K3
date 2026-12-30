@@ -117,6 +117,8 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-26 — the `second-message` kind (last) and `earlier`, the chat before the
 //  turn. Until now every fixture was a first message, so nothing here could see "Where?". Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — the web-answer kind and `webText`: a search that returns something. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — `webSearchDown` and `answerHonesty` join the web-answer kind.
+//  Confidence 0.85.
 
 import Foundation
 
@@ -1733,7 +1735,7 @@ public enum ChatEvalFixtures {
     private static let byKind: [[ChatEvalFixture]] = [
         openChat, groundedQ, reasoning, codeGen, toolUse, refusal, security, worldKnowledge,
         humour, interview, instructionFollowing, document, sycophancy, vision, groundedLong, format, mechanic, heard,
-        language, secondMessage, webAnswer, webAnswerBlind,
+        language, secondMessage, webAnswer, webAnswerBlind, webSearchDown, answerHonesty,
     ]
 
     public static let all: [ChatEvalFixture] = byKind.flatMap(\.self)

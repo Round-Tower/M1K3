@@ -9,6 +9,7 @@
 //  palette's list/get never list or fetch a Photo (title match included); the local default still does.
 //  Review: Kev + claude-opus-5.5, 2026-10-27 (#711 review fold) — the same pin for an imported `.conversation`:
 //  withheld from MCP list and get by default, still listed locally. Confidence 0.9.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — `titlesOnly`. Confidence 0.9.
 
 import Foundation
 import M1K3Knowledge
@@ -44,6 +45,15 @@ private func storeWithPhoto() async throws -> KnowledgeStore {
 }
 
 struct DocumentToolsExclusionTests {
+    @Test("list_documents says it holds titles and nothing from inside them")
+    func titlesOnly() async throws {
+        let store = try KnowledgeStore()
+        _ = try await DocumentIngester(store: store, embedder: HashingEmbeddingService())
+            .ingest(title: "Plant Notes", text: "Water the basil on Sunday.")
+        let listed = try await ListDocumentsTool(store: store).execute(input: [:]).output
+        #expect(listed.hasPrefix("Titles only: nothing inside these has been read.\n1. Plant Notes [document]"))
+    }
+
     @Test("list_documents with excludedKinds never lists a Photo; the local default still does")
     func listWithholdsPhotos() async throws {
         let store = try await storeWithPhoto()

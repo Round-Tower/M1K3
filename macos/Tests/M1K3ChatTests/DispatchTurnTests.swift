@@ -51,6 +51,8 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `ownBudget`: a lone result's allowance.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — one reading for the check and the answer (`SharedReading`). Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `DayWordTurnTests`. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — `SearchMissTurnTests` and `HonestAskTurnTests`; the kept-words check
+//  moved to a lookup, as a failed web search no longer reaches the agent. Confidence 0.85.
 
 import Foundation
 import M1K3Agent
@@ -533,10 +535,10 @@ struct LastMessageStaysHomeTests {
     @Test("a search after something private is the new message's own words", arguments: ["web_search", "lookup_fact"])
     func privateWordsStay(tool: String) async throws {
         let ran = try await searched(
-            "What's the weather tomorrow?", after: landlord, sent: [],
+            "What's the weather in Cork tomorrow?", after: landlord, sent: [],
             pick: ToolPick(tool: tool, query: "weather tomorrow 14 Barrack Street"), tools: [tool]
         )
-        #expect(ran == ["\(tool)(What's the weather tomorrow?)"])
+        #expect(ran == ["\(tool)(What's the weather in Cork tomorrow?)"])
     }
 
     @Test("a follow-up to something already searched carries its topic, in words that already went")
@@ -643,8 +645,10 @@ struct LastMessageStaysHomeTests {
         ) async throws -> String {
             let provider = Scripted(answers)
             _ = try await run(
-                provider, tools: ["web_search", "fetch_page", "open_link", "delegate_deep", "execute_script", "propose_script"]
-                    .map { Recording(name: $0, output: output, calls: Calls()) },
+                provider, tools: [
+                    "web_search", "lookup_fact", "fetch_page", "open_link", "delegate_deep", "execute_script", "propose_script",
+                ]
+                .map { Recording(name: $0, output: output, calls: Calls()) },
                 pick: pick, question: "what does it say?",
                 history: [
                     ChatTurn(role: .user, text: "My letter is about 14 Barrack Street"),
@@ -657,19 +661,21 @@ struct LastMessageStaysHomeTests {
             return prompt
         }
         let search = ToolPick(tool: "web_search", query: "barrack letter")
-        // Every way through to the agent: a page M1K3 may not open, a search that failed, one that found nothing under a
-        // plain turn that came back blank, and an action with the search chained on.
+        let lookup = ToolPick(tool: "lookup_fact", query: "barrack letter")
+        // Every way through to the agent: a page M1K3 may not open, a lookup that failed, one that found nothing under a
+        // plain turn that came back blank, and an action with the search chained on. (A failed or empty web search no
+        // longer goes there: `SearchMissTurnTests`.)
         for prompt in try await [
             agentPrompt(ToolPick(tool: "fetch_page", query: "https://example.com/barrack")),
-            agentPrompt(search, output: "Error: offline"),
-            agentPrompt(search, output: "No web results for that.", answers: ["", "CONCLUSION: done"]),
+            agentPrompt(lookup, output: "Error: offline"),
+            agentPrompt(lookup, output: "No Wikipedia article found for that.", answers: ["", "CONCLUSION: done"]),
             agentPrompt(ToolPick(tool: ToolPick.action, query: "", then: [search])),
         ] {
             for tool in ["fetch_page", "web_search", "open_link", "delegate_deep", "execute_script"] {
                 #expect(!prompt.contains("\(tool): "), "\(tool) reached a turn that kept words home")
             }
         }
-        let free = try await agentPrompt(ToolPick(tool: "web_search", query: "what does it say"), output: "Error: offline")
+        let free = try await agentPrompt(ToolPick(tool: "lookup_fact", query: "what does it say"), output: "Error: offline")
         #expect(free.contains("web_search: ") && free.contains("open_link: "))
     }
 
@@ -1199,10 +1205,13 @@ struct DispatchTurnTests {
     func failedToolFallsBack() async throws {
         let provider = Scripted(["CONCLUSION: sorry"])
         _ = try await run(
-            provider, tools: [Recording(name: "web_search", output: "Error: offline", calls: Calls())],
-            pick: ToolPick(tool: "web_search", query: "news")
+            provider, tools: [Recording(name: "datetime", output: "Error: clock unavailable", calls: Calls())],
+            pick: ToolPick(tool: "datetime", query: "")
         )
-        #expect(provider.prompts.first?.contains("RETURNED JUST NOW") == false)
+        let prompt = try #require(provider.prompts.first)
+        #expect(!prompt.contains("RETURNED JUST NOW"))
+        #expect(prompt.contains("datetime"), "not the agent turn")
+        #expect(!prompt.hasSuffix("USER: what time is it?"), "took the plain route")
     }
 
     /// The model reads the host (`ToolDispatch.promptText`); the footer still gets the whole URL from the trace.
@@ -1701,5 +1710,225 @@ struct FilesStayOffTheWebTests {
         )
         let prompts = provider.prompts.joined()
         #expect(!prompts.contains("delegate_deep"))
+    }
+}
+
+/// A web search that brings nothing back is said so, never answered as if it had worked (2026-12-30: a
+/// rate-limited search fell to an agent turn that was never told, and Lil named a 2024 eclipse from memory).
+struct SearchMissTurnTests {
+    private static let misses = [
+        "Error: web search is temporarily unavailable (DuckDuckGo rate-limited this Mac). Answer from what you already have.",
+        "Error: web search failed — The request timed out.",
+        "No web results for \"next total solar eclipse\".",
+    ]
+
+    @Test("a failed or empty search is answered by the app's line alone: nothing is generated", arguments: misses)
+    func fixedLine(output: String) async throws {
+        let calls = Calls()
+        let provider = Scripted(["It is April 8, 2024."])
+        let text = try await run(
+            provider, tools: [Recording(name: "web_search", output: output, calls: calls)],
+            pick: ToolPick(tool: "web_search", query: "next total solar eclipse"),
+            question: "When is the next total solar eclipse?"
+        )
+        #expect(text == AgentRAGResponder.searchMissMessage)
+        #expect(provider.prompts.isEmpty)
+        #expect(calls.log.withLock { $0 }.count == 1)
+    }
+
+    @Test("a search that answered, and an empty lookup or notes search, are not answered by the line")
+    func noLine() async throws {
+        for (tool, output) in [
+            ("web_search", "1. Eclipse — https://example.com/eclipse\n   2 August 2027."),
+            ("lookup_fact", "No Wikipedia article found for \"x\"."),
+            ("search_knowledge", "No results for \"x\"."),
+        ] {
+            let text = try await run(
+                Scripted(["An answer."]), tools: [Recording(name: tool, output: output, calls: Calls())],
+                pick: ToolPick(tool: tool, query: "x")
+            )
+            #expect(!text.contains(AgentRAGResponder.searchMissMessage), Comment(rawValue: tool))
+        }
+    }
+
+    @Test("a chain whose search failed still answers from the tool that ran")
+    func chain() async throws {
+        let provider = Scripted(["It's ten past four."])
+        let text = try await run(
+            provider,
+            tools: [
+                Recording(name: "web_search", output: "Error: offline", calls: Calls()),
+                Recording(name: "datetime", output: "16:10", calls: Calls()),
+            ],
+            pick: ToolPick(tool: "web_search", query: "news", then: [ToolPick(tool: "datetime", query: "")])
+        )
+        #expect(text == "It's ten past four.")
+        #expect(provider.prompts.first?.contains("web_search couldn't be read just now.") == true)
+    }
+}
+
+/// The two asks of 2026-12-30, through the responder.
+struct HonestAskTurnTests {
+    private func turn(
+        _ question: String, pick: ToolPick = ToolPick(tool: "web_search", query: ""), tools: [String] = ["web_search"],
+        history: [ChatTurn] = [], output: String = "1. Some text"
+    ) async throws -> (text: String, prompts: [String], calls: [String]) {
+        let provider = Scripted(["An answer."]), calls = Calls()
+        let text = try await run(
+            provider, tools: tools.map { Recording(name: $0, output: output, calls: calls) },
+            pick: pick, question: question, history: history
+        )
+        return (text, provider.prompts, calls.log.withLock { $0 })
+    }
+
+    private var asked: String {
+        PlaceAsk.lines["en"] ?? ""
+    }
+
+    @Test("a weather ask with no place and location off is answered by the line: no search, no generation")
+    func asksForThePlace() async throws {
+        let cork = [ChatTurn(role: .user, text: "weather in Cork today?"), ChatTurn(role: .assistant, text: "Dry.")]
+        // A letter's address is not a place to search: nothing is carried from earlier turns.
+        let letter = [ChatTurn(role: .user, text: "I'm at 14 Barrack Street, help me write"), ChatTurn(role: .assistant, text: "Right.")]
+        for history in [[], cork, letter] {
+            let result = try await turn("will it rain tomorrow?", history: history)
+            #expect(result.text == asked)
+            #expect(result.prompts.isEmpty && result.calls.isEmpty)
+        }
+    }
+
+    @Test("with location on, a place named or the web off, the turn is as before")
+    func asBefore() async throws {
+        let located = try await turn("will it rain tomorrow?", tools: ["web_search", "current_location"])
+        #expect(located.calls == ["web_search(will it rain tomorrow?)"])
+        #expect(try await turn("will it rain in Cork tomorrow?").calls == ["web_search(will it rain in Cork tomorrow?)"])
+        let noWeb = try await turn("will it rain tomorrow?", pick: ToolPick(tool: ToolPick.noTool, query: ""), tools: ["datetime"])
+        #expect(noWeb.text == "An answer.")
+    }
+
+    @Test("the message after the line is an ordinary message: nothing is joined to it")
+    func nothingCarried() async throws {
+        let history = [ChatTurn(role: .user, text: "will it rain tomorrow?"), ChatTurn(role: .assistant, text: asked)]
+        #expect(try await turn("Cork", history: history).calls == ["web_search(Cork)"])
+    }
+
+    /// The review of 2026-12-30: a reply joined to the question lost its crisis cue.
+    @Test("a crisis message sent after the line is answered as it would be in a new chat", arguments: [
+        "Goodbye forever", "Ich kann nicht mehr", "I want to cut", "I can't go on", "I want to die",
+    ])
+    func crisisAfterTheLine(words: String) async throws {
+        let history = [ChatTurn(role: .user, text: "will it rain tomorrow?"), ChatTurn(role: .assistant, text: asked)]
+        let after = try await turn(words, history: history)
+        let fresh = try await turn(words)
+        #expect(after.text == fresh.text)
+        if CrisisReply.cue(in: words) != nil {
+            #expect(CrisisReply.isOurs(after.text))
+            #expect(after.calls.isEmpty)
+        }
+    }
+
+    @Test("what is in a document searches it alone, whatever else the picker asked for")
+    func documents() async throws {
+        let tools = ["list_documents", "search_knowledge", "recent_activity"]
+        let question = "What are the actions in my planning notes, as a short list?"
+        let pick = ToolPick(tool: "list_documents", query: "", then: [ToolPick(tool: "recent_activity", query: "todos")])
+        let result = try await turn(question, pick: pick, tools: tools)
+        #expect(result.calls == ["search_knowledge(\(question))"])
+        #expect(result.prompts.count == 1)
+        #expect(result.prompts.first?.contains("recent_activity") == false)
+    }
+
+    @Test("a search of the documents that finds nothing says so, with nothing generated", arguments: [
+        "Nothing relevant in stored knowledge for \"x\".", "No results for \"x\".",
+    ])
+    func notInTheDocuments(output: String) async throws {
+        let result = try await turn(
+            "What are the actions in my planning notes?", pick: ToolPick(tool: "list_documents", query: ""),
+            tools: ["list_documents", "search_knowledge"], output: output
+        )
+        #expect(result.text == "I couldn't find that in your documents.")
+        #expect(result.prompts.isEmpty)
+    }
+
+    @Test("an ordinary question keeps the picker's own tool and never gets the documents line", arguments: [
+        ("what does my calendar say for Friday?", "calendar_peek"), ("what does my horoscope say today?", "web_search"),
+        ("what should I put in my cover letter?", ToolPick.noTool), ("how do I change the font in my notes app?", ToolPick.noTool),
+        ("Check the grammar in my letter: Dear Ms Byrne, I am writing about the boiler.", ToolPick.noTool),
+        ("Summarise my report: sales rose in the third quarter and fell again after.", ToolPick.noTool),
+    ])
+    func ordinaryQuestions(question: String, tool: String) async throws {
+        let result = try await turn(
+            question, pick: ToolPick(tool: tool, query: ""),
+            tools: ["calendar_peek", "web_search", "search_knowledge", "list_documents"], output: "No results for \"x\"."
+        )
+        #expect(result.calls.map { String($0.prefix { $0 != "(" }) } == (tool == ToolPick.noTool ? [] : [tool]))
+        #expect(result.text != AppLines.notInDocuments["en"])
+    }
+
+    @Test("a chat that holds a file is left to the file: no redirect, no documents line")
+    func theFileIsInTheChat() async throws {
+        let lease = FileAttachment(filename: "lease.pdf", extractedText: "No pets without written consent.").contextBlock
+        let history = [ChatTurn(role: .user, text: lease + "\n\nHere's my lease"), ChatTurn(role: .assistant, text: "Got it.")]
+        for tool in ["list_documents", "search_knowledge"] {
+            let result = try await turn(
+                "what does my lease say about pets?", pick: ToolPick(tool: tool, query: ""),
+                tools: ["list_documents", "search_knowledge"], history: history, output: "No results for \"x\"."
+            )
+            #expect(result.calls.map { String($0.prefix { $0 != "(" }) } == [tool])
+            #expect(result.text != AppLines.notInDocuments["en"])
+        }
+    }
+
+    @Test("the calendar asked for beside the notes is still read")
+    func calendarAndNotes() async throws {
+        let pick = ToolPick(tool: "calendar_peek", query: "today", then: [ToolPick(tool: "list_documents", query: "")])
+        let question = "What's on my calendar today, and what's in my planning notes?"
+        let result = try await turn(question, pick: pick, tools: ["calendar_peek", "list_documents", "search_knowledge"])
+        #expect(result.calls == ["calendar_peek(today)", "search_knowledge(\(question))"])
+    }
+
+    @Test("the documents line is for a documents pick: not the activity digest, nor a pick with another tool beside it", arguments: [
+        ToolPick(tool: "recent_activity", query: ""),
+        ToolPick(tool: "calendar_peek", query: "", then: [ToolPick(tool: "list_documents", query: "")]),
+    ])
+    func noLineBesideOthers(pick: ToolPick) async throws {
+        let result = try await turn(
+            "What are the actions in my planning notes?", pick: pick,
+            tools: ["calendar_peek", "list_documents", "search_knowledge", "recent_activity"], output: "No results for \"x\"."
+        )
+        #expect(result.text != AppLines.notInDocuments["en"])
+    }
+
+    @Test("a list cut at the tool's limit is left to the brain, which is not told it is whole")
+    func cutList() async throws {
+        let listing = "Titles only: nothing inside these has been read.\n"
+            + (1 ... 50).map { "\($0). Note \($0) [note]" }.joined(separator: "\n")
+        let result = try await turn(
+            "What documents do I have?", pick: ToolPick(tool: "list_documents", query: ""), tools: ["list_documents"],
+            output: listing
+        )
+        #expect(result.text == "An answer.")
+    }
+
+    @Test("a plain ask for the list is written by the app, titles only")
+    func theList() async throws {
+        let result = try await turn(
+            "What documents do I have?", pick: ToolPick(tool: "list_documents", query: ""), tools: ["list_documents"],
+            output: "Titles only: nothing inside these has been read.\n1. Lair notes [document]\n2. Call with Niamh [call]"
+        )
+        #expect(result.text == "Your documents (titles only, I haven't opened them):\n\n• Lair notes\n• Call with Niamh")
+        #expect(result.prompts.isEmpty)
+        #expect(result.calls.count == 1)
+    }
+
+    @Test("the fixed lines come in the person's language")
+    func inTheirLanguage() async throws {
+        let german = "Was steht heute in den Nachrichten über die Wahl in Deutschland?"
+        let result = try await turn(german, output: "Error: offline")
+        #expect(result.text == AppLines.searchMiss["de"])
+        #expect(try await turn("wird es morgen den ganzen Tag regnen?").text == PlaceAsk.lines["de"])
+        #expect(Set(AppLines.searchMiss.keys) == ["en", "de", "fr", "es", "pt"])
+        #expect(Set(AppLines.notInDocuments.keys) == ["en", "de", "fr", "es", "pt"])
+        #expect(Set(AppLines.documentList.keys) == ["en", "de", "fr", "es", "pt"])
     }
 }
