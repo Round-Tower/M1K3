@@ -4,8 +4,14 @@ Question: the phone embeds with `HashingEmbeddingService`. On a development set 
 document questions. Can a word-overlap score do better without a model or a re-index?
 
 The change: on the hashing arm `HashingKeywordLane` alone finds documents. A passage scores the share of the
-question's content words it holds, weighted by how rare each word is in the library. Lemmas, a one-letter typo fix,
-stop words for five languages, up to five passages, candidates from FTS5. Floor 0.20.
+question's content words it holds, weighted by how rare each word is in the library. Lemmas where the system has
+them (plain plural rules where it does not), stop words for five languages, up to five passages, candidates from
+FTS5. Floor 0.20.
+
+## Headline
+
+On the blind set the right passage goes from **15 of 60 to 34**, with web questions keeping some passage up from
+**19 of 40 to 25** (scored once). After the fixes below, and no longer blind: **34 with lemmas, 33 without**, web 24.
 
 ## Sets
 
@@ -60,12 +66,43 @@ the branch: Apple's picker sent all three to web search on both, and none of the
 under the dog answer, which never read it; after does not. The branch now keeps a passage for all three; routing
 leaves it unread.
 
+## Without lemmas, and after an independent review (no longer blind)
+
+The headline was measured with lemmas (macOS). The iOS 27.2 Simulator returned none until it had been asked to
+fetch them, so both cases were run. "No lemmas" forces them off and leaves the plural rules.
+
+An independent review of the branch then changed: the live-data refusal (down to weather, news and scores, and not
+for a named document); the one-letter typo fix (removed); the agent turn (on the phone, no unnamed passage beside
+web tools); attached files (the typed words are searched); "nos"/"mes" as possessives; headings ending in "?";
+two-mark letters.
+
+| of | today | blind | no lemmas, before review | after review | after review, no lemmas |
+|---|---|---|---|---|---|
+| right passage, 60 | 15 | 34 | 33 | 34 | 33 |
+| right document, 60 | 23 | 44 | 43 | 43 | 42 |
+| web keeping a passage, 40 | 19 | 25 | 24 | 24 | 24 |
+| chat keeping a passage, 10 | 4 | 5 | 3 | 4 | 3 |
+| sentence reaches the prompt, 60 | 3 | 12 | 10 | 12 | 9 |
+
+| set | with lemmas | without |
+|---|---|---|
+| development: right of 45 / web keeping of 45 | 27 / 20 | 26 / 20 |
+| German, right of 12 / web of 10 | 9 / 0 | 8 / 0 |
+| Spanish | 11 / 0 | 10 / 0 |
+| French | 12 / 0 | 11 / 0 |
+| Portuguese | 11 / 0 | 10 / 0 |
+
+The development set's false keeps are now one over the 19 the floor was chosen to hold; the floor was not re-picked.
+
 ## Speed (the search step, M1 Max)
 
 | library | before, median / worst | after |
 |---|---|---|
-| 50 documents (300 chunks) | 17 / 19 ms | 15 / 41 ms |
-| 500 documents (3,000 chunks) | 163 / 167 ms | 59 / 86 ms |
+| 50 documents (300 chunks) | 16 / 18 ms | 15 / 40 ms |
+| 500 documents (3,000 chunks) | 158 / 162 ms | 57 / 90 ms |
+
+The document cosine search is no longer run on the hashing arm, so the new figure replaces the old one. The word
+counts still grow with the library.
 
 ## Other languages (12 document and 10 web questions each, written by the author before any run)
 
@@ -78,12 +115,17 @@ leaves it unread.
 
 ## Not covered
 
-- **Lemmas may be missing on a device.** Every figure above had them. The iOS 27.2 Simulator has none, though inside
-  the app the system says it does. There the scorer spells out plain plurals instead; irregular forms miss. An earlier
-  variant without lemmas scored 37 of 61 against 41 on another set. Whether a real iPhone has them is unchecked.
+- **Whether a real iPhone has lemmas is unchecked.** The data is a system asset, not part of the OS image: a fresh
+  iOS 27.2 Simulator had none, and English lemmas appeared after one `NLTagger.requestAssets(for: .english,
+  tagScheme: .lemma)`. That call threw "Asset download request timed out" after six minutes and the download finished
+  anyway: a 1.4 MB English lemmatiser inside a system asset of 141 MB. Apple documents the call for assets the framework has not loaded; it does not say which a phone has to
+  begin with. The hashing search notice in the log says `lemmas <language> true|false`. Losing them costs little
+  here (33 against 34).
 - Blind-set answers were not scored: "reaches the prompt" is not a right answer.
 - Routing is unchanged, and is the larger problem.
 - Libraries of a few documents only; no CJK; stop words for English, German, French, Spanish and Portuguese.
 
 <!-- Signed: Kev + claude-sonnet-5-6, 2026-12-31, Confidence 0.75. The blind figures are one run on one set; the
      rows after the fixes are not blind. -->
+<!-- Review: Kev + claude-sonnet-5-6, 2026-12-31 — added the no-lemma run, the rerun after an independent review and
+     the Simulator's lemma download. Confidence 0.75: none of it on a phone. -->
