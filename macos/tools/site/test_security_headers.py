@@ -9,9 +9,13 @@ loaded with no policy report in headless Chrome 159 and in Playwright's WebKit 2
 server sending the same headers; Safari itself and Firefox were not run). Prior: none (new file).
 Context: an outside read of the site's headers on 2026-12-30 found no Content-Security-Policy, no
 frame protection and no Permissions-Policy.
+Review: claude-fable-5.2, 2026-12-31 — review fold: tags and attributes are read with html.parser, not a
+regex (code scanning: a regex misses an end tag written with a space), and the Permissions-Policy test
+reads every script at the top of site/. Confidence 0.85.
 """
 import pathlib
 import re
+from html.parser import HTMLParser
 
 import csp
 import pytest
@@ -137,16 +141,40 @@ def test_a_script_edit_changes_the_policy(tmp_path):
     assert csp.policy(tmp_path) != before, "a browser hashes the script's exact text, spaces included"
 
 
+class _Tags(HTMLParser):
+    """Each start tag with its attributes, as a browser's parser sees them: comments and script text are not tags."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.tags: list[tuple[str, dict[str, str | None]]] = []
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append((tag, dict(attrs)))
+
+
+def unhashable(html: str) -> list[str]:
+    """What a page has that the policy cannot allow, or that its 'none' and 'self' directives would break."""
+    parser = _Tags()
+    parser.feed(html)
+    parser.close()
+    found = []
+    for tag, attributes in parser.tags:
+        if tag in {"base", "object", "embed", "iframe", "frame", "form"}:
+            found.append(f"<{tag}>")
+        found += [f"<{tag} {name}>" for name in attributes if name.startswith("on")]
+        found += [f"<{tag} {name}=javascript:>" for name, value in attributes.items()
+                  if (value or "").strip().lower().startswith("javascript:")]
+    return found
+
+
 def test_no_page_uses_what_the_policy_cannot_allow():
     # Inline handlers and javascript: links cannot be hashed (short of 'unsafe-hashes'), and there
     # is no frame, plugin, form or <base> for the 'none' and 'self' directives to break.
     for page in pages():
-        text = page.read_text(encoding="utf-8")
-        outside_scripts = re.sub(r"<script\b.*?</script>", "", text, flags=re.DOTALL | re.IGNORECASE)
-        markup = re.sub(r"<!--.*?-->", "", outside_scripts, flags=re.DOTALL)
-        assert not re.search(r"<[a-z][^<>]*\son[a-z]+\s*=", markup, re.IGNORECASE), f"{page.name} has an inline event handler"
-        assert "javascript:" not in markup.lower(), page.name
-        assert not re.search(r"<(base|object|embed|iframe|frame|form)\b", markup, re.IGNORECASE), page.name
+        assert unhashable(page.read_text(encoding="utf-8")) == [], page.name
+    assert unhashable('<!-- <iframe> --><script>a.onclick = "<form>"</script><p onClick="x()"><a HREF=" JavaScript:x()">') == [
+        "<p onclick>", "<a href=javascript:>"]
+    assert unhashable('<iframe src="/x"></iframe><form></form>') == ["<iframe>", "<form>"]
 
 
 # What the pages call, and the Permissions-Policy feature each call needs.
@@ -160,7 +188,10 @@ def test_the_permissions_policy_switches_off_what_no_page_uses_and_keeps_what_on
     features = dict(re.fullmatch(r"([a-z-]+)=(\(.*\))", item.strip()).groups() for item in header.split(","))
     for name in OFF:
         assert features[name] == "()", name
-    source = "".join(page.read_text(encoding="utf-8") for page in pages()) + (SITE / "send-to-mac.js").read_text(encoding="utf-8")
+    # the pages and the site's own scripts; vendor/ is three.js, which asks for none of these
+    files = [*pages(), *sorted(SITE.glob("*.js"))]
+    assert SITE / "send-to-mac.js" in files
+    source = "".join(file.read_text(encoding="utf-8") for file in files)
     for call, feature in USED.items():
         assert call in source, f"no page calls {call} any more: {feature} can be switched off"
         assert features[feature] == "(self)", f"{feature} is off, and a page calls {call}"
