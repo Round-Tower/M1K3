@@ -204,11 +204,17 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `exchangeToSend`: the report sheet opens once the note sheet has closed. `reportDraft` was `brainFailureDraft`.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — typing no longer describes this screen at every key: the words live in `ComposerDraft`, as on
 //  the Mac, where the same shape rebuilt the toolbar each time. Confidence 0.75: compiled, unmeasured on a phone.
+//  Review: Kev + claude-opus-5-6, 2026-12-31 (Kev: "it won't open it pal - it's grayed out") — ＋ takes a PDF: into the
+//  Library, and onto the next question when it fits (`DocumentStaging`). Send waits while one is read, so a question
+//  never leaves without its file. Confidence 0.8: tried on Kev's phone the same day.
+//  Review: Kev + claude-opus-5-6, 2026-12-31 — a PDF shared from another app takes the same path (`SharedDocumentHold`).
+//  Confidence 0.7 until it is tried on a phone (QA_2_0.md).
 
 import M1K3Avatar
 import M1K3Chat
 import M1K3Diagnostics
 import M1K3Inference
+import M1K3Knowledge
 import M1K3LanguageModel
 import M1K3Preview
 import M1K3Screengrab
@@ -263,6 +269,15 @@ struct ChatScreen: View {
     @AppStorage(AppCore.webSearchEnabledKey) private var webSearchEnabled = true
     @State private var pendingAttachments: [ImageAttachment] = []
     @State private var pendingFiles: [FileAttachment] = []
+    /// PDFs still being read into the Library, in the order they were picked.
+    @State private var importingDocuments: [DocumentImport] = []
+    /// The one being read now, so its ✕ can stop it, and the end of the queue behind it.
+    @State private var currentImport: (id: UUID, stop: () -> Void)?
+    @State private var documentQueue: Task<Void, Never>?
+    /// What the person needs to know about the PDFs just picked: too long, nothing to read, pages missed.
+    @State private var documentNotes: [String] = []
+    /// An attached PDF is longer than one read, so the brain gets the passages that fit the question.
+    @State private var documentReadInParts = false
     @State private var attachmentError: String?
     @AppStorage(ChatEgressConsent.defaultsKey) private var privateCloudConsent = false
     @State private var privateCloudPending: PendingPrivateCloudSend?
@@ -313,7 +328,7 @@ struct ChatScreen: View {
 
     /// Composing — keyboard up or a draft in hand; recedes the backdrop avatar.
     private var isComposing: Bool {
-        inputFocused || !composer.isEmpty || !pendingAttachments.isEmpty || !pendingFiles.isEmpty
+        inputFocused || !composer.isEmpty || hasStagedAttachments
     }
 
     /// A regular-width window (iPad) shows the opened code beside the chat; a compact one (iPhone) as a sheet.
@@ -445,7 +460,7 @@ struct ChatScreen: View {
             .fileImporter(
                 isPresented: $showAttachmentImporter,
                 allowedContentTypes: AttachmentRouting.contentTypes(
-                    imagesAccepted: core.imagesAccepted
+                    imagesAccepted: core.imagesAccepted, documentsAccepted: true
                 ),
                 allowsMultipleSelection: true
             ) { result in
@@ -709,7 +724,7 @@ struct ChatScreen: View {
     private var firstAskOffered: Bool {
         FirstAsk.isOffered(
             pending: firstAskPending, hasMessages: chatting,
-            draftIsEmpty: composer.isEmpty && pendingAttachments.isEmpty && pendingFiles.isEmpty,
+            draftIsEmpty: composer.isEmpty && !hasStagedAttachments,
             // Not when the send is Private Cloud's (its first message needs its own yes), not on a phone held
             // sideways (the wordmark sits where the button would), not in a store screenshot.
             canAnswer: brainReady && !privateCloudServesNextSend && verticalSizeClass != .compact
@@ -1051,9 +1066,10 @@ struct ChatScreen: View {
             if !pendingAttachments.isEmpty {
                 pendingImagesStrip
             }
-            if !pendingFiles.isEmpty {
+            if !pendingFiles.isEmpty || !importingDocuments.isEmpty {
                 pendingFilesStrip
             }
+            ForEach(documentLines, id: \.self) { documentNoteLine($0) }
             M1K3GlassGroup(spacing: 10) {
                 HStack(spacing: 10) {
                     addMenu
@@ -1296,6 +1312,7 @@ struct ChatScreen: View {
                             .lineLimit(1)
                         Button {
                             pendingFiles.removeAll { $0 == file }
+                            noteReadInParts()
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.caption2)
@@ -1308,14 +1325,56 @@ struct ChatScreen: View {
                     .padding(.vertical, 6)
                     .background(.ultraThinMaterial, in: Capsule())
                 }
+                ForEach(importingDocuments) { document in
+                    importingChip(document)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 6)
         }
     }
 
+    private func importingChip(_ document: DocumentImport) -> some View {
+        HStack(spacing: 6) {
+            ProgressView()
+                .controlSize(.mini)
+            Text("Reading \(document.filename)…")
+                .font(.caption2)
+                .lineLimit(1)
+            Button { cancelImport(document) } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.readableSecondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove \(document.filename)")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(.ultraThinMaterial, in: Capsule())
+    }
+
+    /// The lines under the chips: where an attached PDF went, then whatever went wrong with one.
+    private var documentLines: [String] {
+        guard pendingFiles.contains(where: { $0.filename.lowercased().hasSuffix(".pdf") }) else { return documentNotes }
+        let staged = documentReadInParts
+            ? String(localized: "I’ll read the parts that fit your question. It’s in your Library too.")
+            : String(localized: "It’s in your Library too, so you can ask about it later.")
+        return [staged] + documentNotes
+    }
+
+    private func documentNoteLine(_ note: String) -> some View {
+        Text(note)
+            .font(.footnote)
+            .foregroundStyle(.readableSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 6)
+    }
+
     private var canSend: Bool {
-        !core.chat.isResponding
+        !core.chat.isResponding && importingDocuments.isEmpty
             && PrivateCloudRung.sendReady(localBrainReady: core.isReady, servesPrivateCloud: privateCloudServesNextSend)
             && composer.hasWords
     }
@@ -1324,7 +1383,7 @@ struct ChatScreen: View {
     /// follow-up chips carry their own text). No `draft` dependency — the difference
     /// that makes canSend wrong for the chips.
     private var brainReady: Bool {
-        !core.chat.isResponding && core.isReady
+        !core.chat.isResponding && core.isReady && importingDocuments.isEmpty
     }
 
     private func send() {
@@ -1377,6 +1436,7 @@ struct ChatScreen: View {
                     if await !core.read(question, source: source), composer.isEmpty, pendingFiles.isEmpty {
                         composer.giveBack(question)
                         pendingFiles = files
+                        noteReadInParts()
                     }
                 } else {
                     await core.send(question)
@@ -1417,6 +1477,8 @@ struct ChatScreen: View {
         composer.text = ""
         pendingAttachments = []
         pendingFiles = []
+        documentNotes = []
+        documentReadInParts = false
         inputFocused = false
     }
 
@@ -1437,7 +1499,7 @@ struct ChatScreen: View {
 
     /// Images and files alike: neither ever rides a Private Cloud turn (ADR 0010).
     private var hasStagedAttachments: Bool {
-        !pendingAttachments.isEmpty || !pendingFiles.isEmpty
+        !pendingAttachments.isEmpty || !pendingFiles.isEmpty || !importingDocuments.isEmpty
     }
 
     private func sendToPrivateCloud(_ consent: PrivateCloudTurn.Consent, includeConversation: Bool) {
@@ -1461,7 +1523,8 @@ struct ChatScreen: View {
     /// The one attach button's landing: images to the vision path, the rest to
     /// file-as-context; every failed file is named (never a silent drop).
     private func attach(_ urls: [URL]) {
-        let route = AttachmentRouting.route(urls, imagesAccepted: core.imagesAccepted)
+        let route = AttachmentRouting.route(urls, imagesAccepted: core.imagesAccepted, documentsAccepted: true)
+        attachDocuments(at: route.documents)
         let refused = route.refusedImages.map {
             String(
                 localized: "\($0.lastPathComponent): \(core.answeringBrainName) can't see images",
@@ -1536,6 +1599,100 @@ struct ChatScreen: View {
         return failures
     }
 
+    /// A PDF picked with ＋, while it is read into the Library.
+    private struct DocumentImport: Identifiable {
+        let id = UUID()
+        let url: URL
+        var filename: String {
+            url.lastPathComponent
+        }
+    }
+
+    /// PDFs go through the Library's own import, one at a time (a scan renders its pages), then onto the question.
+    private func attachDocuments(at urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        documentNotes = []
+        let picked = urls.map(DocumentImport.init(url:))
+        importingDocuments += picked
+        let earlier = documentQueue
+        documentQueue = Task {
+            await earlier?.value
+            for document in picked {
+                await importDocument(document)
+            }
+        }
+    }
+
+    private func importDocument(_ document: DocumentImport) async {
+        // Its ✕ was tapped while it waited its turn.
+        guard importingDocuments.contains(where: { $0.id == document.id }) else { return }
+        let reading = Task { await core.ingest(url: document.url) }
+        currentImport = (document.id, { reading.cancel() })
+        let outcome = await reading.value
+        currentImport = nil
+        var text = ""
+        if case let .success(result) = outcome {
+            text = await core.libraryText(id: result.itemID, kind: .document)
+        }
+        guard importingDocuments.contains(where: { $0.id == document.id }) else {
+            // Taken back after the read had finished: a new one leaves the Library again, one already there stays.
+            if case let .success(result) = outcome, !result.wasDeduped { core.deleteDocument(id: result.itemID) }
+            return
+        }
+        importingDocuments.removeAll { $0.id == document.id }
+        switch outcome {
+        case let .success(result):
+            // The question is about this PDF now, not the last photo or the text under "Ask more".
+            aboutPhoto = false
+            aboutText = nil
+            let before = documentLines
+            stage(document.filename, text: text)
+            if result.scans.failed + result.scans.skipped > 0, let missed = IngestStatusCopy.scanNote(result.scans) {
+                documentNotes.append("\(document.filename): \(missed)")
+            }
+            let news = documentLines.filter { !before.contains($0) }
+            if !news.isEmpty { AccessibilityNotification.Announcement(news.joined(separator: " ")).post() }
+        case let .failure(error):
+            let line = "\(document.filename): \(error.localizedDescription)"
+            attachmentError = [attachmentError, line].compactMap(\.self).joined(separator: "\n")
+        }
+    }
+
+    /// Whether what is attached is longer than one read. Asked again when a file comes or goes, so the line under the
+    /// chips is about the files that are there.
+    private func noteReadInParts() {
+        let text = pendingFiles.map(\.extractedText).joined(separator: "\n\n")
+        let room = ReadBudget.characters(windowTokens: core.reader.readContextTokens, question: "", text: text)
+        // No room at all is a brain that takes the file as a chat turn (Brain at Home): nothing is picked from it.
+        documentReadInParts = room > 0 && text.count > room
+    }
+
+    private func stage(_ filename: String, text: String) {
+        switch DocumentStaging.decide(filename: filename, text: text, attached: pendingFiles) {
+        case let .attach(file):
+            pendingFiles.append(file)
+            noteReadInParts()
+        case .alreadyAttached:
+            break
+        case .tooLong:
+            // The words are ones `ToolDispatch.asksWhatIsInside` knows, in each language: the file's own name is not.
+            documentNotes.append(String(
+                localized: "“\(filename)” is too long to add here, so it’s in your Library. Say “in my document” when you ask about it.",
+                comment: "%@ is a PDF's file name. M1K3 speaking, over the message box."
+            ))
+        case .noText:
+            documentNotes.append(String(
+                localized: "I couldn’t find any text to read in “\(filename)”.",
+                comment: "%@ is a PDF's file name. M1K3 speaking, over the message box."
+            ))
+        }
+    }
+
+    private func cancelImport(_ document: DocumentImport) {
+        importingDocuments.removeAll { $0.id == document.id }
+        if currentImport?.id == document.id { currentImport?.stop() }
+    }
+
     /// A file shared from another app (AirDrop, Files, Share → Open in): staged through the ＋ picker's own
     /// `attach`, so it takes the same route and the same on-device rules (ADR 0010), in a new chat when this one
     /// has messages. Never sent: the person reads what landed and sends it themselves (#893 C). Words from another
@@ -1562,8 +1719,22 @@ struct ChatScreen: View {
         if !drafts.isEmpty {
             composer.text = ShareInbox.merge(draft: composer.text, shared: drafts)
         }
-        let urls = sharedFiles + drops.flatMap(\.files)
+        let arrived = sharedFiles.map { ($0, SharedFileIntake.isSystemInboxCopy($0, documents: URL.documentsDirectory)) }
+            + drops.flatMap(\.files).map { ($0, true) }
         sharedFiles = []
+        // A PDF is read later, from the queue, so it is moved out of the way of the clearing below. One that couldn't
+        // be (a full disk) is read where it lies, and the clearing waits for it.
+        var urls: [URL] = []
+        var readInPlace = false
+        for (url, isOurs) in arrived {
+            guard AttachmentRouting.isPDF(url) else {
+                urls.append(url)
+                continue
+            }
+            let held = Self.documentHold.hold(url, isOurs: isOurs)
+            readInPlace = readInPlace || held == nil
+            urls.append(held ?? url)
+        }
         if !urls.isEmpty {
             attach(urls)
             // A page (html, markdown) also opens beside the chat, read now: iOS's copy goes below.
@@ -1573,15 +1744,29 @@ struct ChatScreen: View {
         }
         // iOS's copy in Documents/Inbox has been read into the composer (text) or the attachment store (images), so
         // it goes. Only these: a batch's siblings may still be on their way (RootView sweeps leftovers on background).
-        for url in urls where SharedFileIntake.isSystemInboxCopy(url, documents: URL.documentsDirectory) {
-            try? FileManager.default.removeItem(at: url)
+        // Each drop leaves the group container now too, never before it is staged: a kill earlier keeps it for the
+        // next launch's claim.
+        let clear = {
+            for (url, _) in arrived where SharedFileIntake.isSystemInboxCopy(url, documents: URL.documentsDirectory) {
+                try? FileManager.default.removeItem(at: url)
+            }
+            for drop in drops {
+                ShareInbox.discard(drop)
+            }
         }
-        // Staged (attach reads each file before it returns), so each drop leaves the group container now, never
-        // before: a kill earlier keeps it for the next launch's claim.
-        for drop in drops {
-            ShareInbox.discard(drop)
+        if !readInPlace { clear() }
+        let reading = documentQueue
+        Task {
+            await reading?.value
+            if readInPlace { clear() }
+            for url in urls {
+                Self.documentHold.release(url)
+            }
         }
     }
+
+    /// Where a shared PDF waits to be read. RootView clears what an earlier run left.
+    static let documentHold = SharedDocumentHold()
 
     /// What the hint over the composer says while shared files wait, or nil when none do. The phone's `step` does
     /// not wait on voice (the voice cover hides this screen), so `inVoice` is false; a consented send still

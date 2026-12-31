@@ -62,6 +62,16 @@ private let palette: [any AgentTool] = [
 ]
 
 struct ToolDispatchPlanTests {
+    /// The chat tells the person to say this about a PDF too long to attach (`ChatScreen.stage`), in each language.
+    @Test("the words M1K3 suggests for a long PDF are ones that keep the question with the person's documents", arguments: [
+        "What does it say about pets in my document?", "In my document, when is the rent due?",
+        "Was steht in meinem Dokument über Haustiere?", "Que dit le bail dans mon document sur les animaux ?",
+        "¿Qué dice en mi documento sobre mascotas?", "O que diz no meu documento sobre animais?",
+    ])
+    func suggestedWordsAreKnown(question: String) {
+        #expect(ToolDispatch.asksWhatIsInside(question))
+    }
+
     @Test("a read-only tool on the palette is planned, its query on the tool's own parameter")
     func plansReadOnly() throws {
         let plan = try #require(ToolDispatch.plan(

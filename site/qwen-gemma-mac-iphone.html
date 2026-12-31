@@ -34,8 +34,8 @@
   "description": "What you need to run Qwen3.5 4B and Gemma 4 12B on a Mac, iPhone or iPad: download sizes, memory, which device runs which, and the simplest way to start. On the device, no account.",
   "url": "https://m1k3.app/qwen-gemma-mac-iphone",
   "image": "https://m1k3.app/og.png",
-  "author": { "@type": "Organization", "name": "Round Tower", "url": "https://round-tower.ie" },
-  "publisher": { "@type": "Organization", "name": "Round Tower", "url": "https://round-tower.ie" },
+  "author": { "@type": "Organization", "@id": "https://round-tower.ie/#organisation", "name": "Round Tower", "url": "https://round-tower.ie" },
+  "publisher": { "@type": "Organization", "@id": "https://round-tower.ie/#organisation", "name": "Round Tower", "legalName": "Round Tower Software Limited", "url": "https://round-tower.ie" },
   "datePublished": "2026-12-24",
   "dateModified": "2026-12-24"
 }
@@ -238,6 +238,10 @@
      Review: Kev + claude-opus-5.6, 2026-12-24 (later) — the table shows each brain's pixel face. Confidence 0.85.
      Review: Kev + claude-opus-5.6, 2026-12-25 — the faces come out of the table again: they pulled the eye off the facts.
      Confidence 0.85.
-     Open: Lil's phone memory is "enough", not "8 GB", until an 8 GB iPhone is checked: the app's floor may refuse one. -->
+     Open: Lil's phone memory is "enough", not "8 GB", until an 8 GB iPhone is checked: the app's floor may refuse one.
+     Review: claude-fable-5.2, 2026-12-31 — the JSON-LD author and publisher point at the studio's one node
+     (@id https://round-tower.ie/#organisation, declared on round-tower.ie) and the publisher's legalName is spelled
+     in full, so a search engine or an assistant reads one company across our sites. Visible copy untouched;
+     dateModified NOT bumped. Confidence 0.85. -->
 </body>
 </html>

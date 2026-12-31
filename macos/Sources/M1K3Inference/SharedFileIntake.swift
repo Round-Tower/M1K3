@@ -27,6 +27,8 @@
 //  `waitReason` + `waitingHint`: the plain-words hint both shells show over the composer while files wait (a reply,
 //  voice, or the Private Cloud sheet), plural by the catalog. Only the hint reads them; `step` still decides.
 //  Confidence 0.85 (pure + tested; the wording resolves through the catalog under swift test).
+//  Review: Kev + claude-opus-5-6, 2026-12-31 — the owed decision on PDFs: the phone registers them now that its ＋ takes
+//  one (`phoneTypeIdentifiers`); the Mac does not. Confidence 0.8 (the share sheet is verify-on-device).
 //
 
 import Foundation
@@ -191,9 +193,14 @@ public enum SharedFileIntake {
         return parts
     }
 
-    /// The UTIs the iPhone plist registers under CFBundleDocumentTypes: the ＋ picker's file types. Images and
-    /// PDFs are not registered in slice 1 (PDFs go through Documents on the phone today; that decision is owed).
+    /// The UTIs the Mac plist registers under CFBundleDocumentTypes: the paperclip's file types. Not images, and not
+    /// PDFs, which the paperclip refuses (they go through Documents there).
     public static var registeredTypeIdentifiers: [String] {
         AttachmentRouting.fileTypes.map(\.identifier)
+    }
+
+    /// The iPhone's: the same, and PDFs, which its ＋ takes.
+    public static var phoneTypeIdentifiers: [String] {
+        registeredTypeIdentifiers + [UTType.pdf.identifier]
     }
 }

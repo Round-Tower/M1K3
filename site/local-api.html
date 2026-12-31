@@ -36,12 +36,15 @@
   "image": "https://m1k3.app/og.png",
   "author": {
     "@type": "Organization",
+    "@id": "https://round-tower.ie/#organisation",
     "name": "Round Tower",
     "url": "https://round-tower.ie"
   },
   "publisher": {
     "@type": "Organization",
+    "@id": "https://round-tower.ie/#organisation",
     "name": "Round Tower",
+    "legalName": "Round Tower Software Limited",
     "url": "https://round-tower.ie"
   },
   "datePublished": "2026-11-16",
@@ -347,6 +350,10 @@ print(reply.choices[0].message.content)</pre></div>
      M1K3LocalAPITests and was driven by real clients on 2026-11-11; the timings are that
      file's, dated. Kev, 2026-11-16: "Docs on the OpenAI server?". Shared geo.css shell,
      zero JS. Prior: none (new file).
-     Open: the page has not been walked against a running app by following only its words. -->
+     Open: the page has not been walked against a running app by following only its words.
+     Review: claude-fable-5.2, 2026-12-31 — the JSON-LD author and publisher point at the studio's one node
+     (@id https://round-tower.ie/#organisation, declared on round-tower.ie) and the publisher's legalName is spelled
+     in full, so a search engine or an assistant reads one company across our sites. Visible copy untouched;
+     dateModified NOT bumped. Confidence 0.85. -->
 </body>
 </html>

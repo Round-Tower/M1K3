@@ -16,6 +16,7 @@
 //  catalog (`bundle: .module`), not fragments; the titles ("Pasted text", "… and N more") reach grounding, so they
 //  are plain English (the count grouped with an en locale, as master printed it in English). English unchanged.
 //  Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-31 — an attached PDF is read, like a text file. Confidence 0.85.
 //
 
 import Foundation
@@ -121,7 +122,8 @@ public struct ReadSource: Codable, Sendable, Equatable {
 public enum ReadRoute {
     /// Prose and tabular text. Code and markup (html, xml, swift, js…) stay chat: the read's
     /// sanitiser would strip their tags, and their asks are usually "write" or "fix".
-    public static let proseExtensions: Set<String> = ["txt", "text", "md", "markdown", "csv", "tsv", "log"]
+    /// A PDF arrives as its text (`DocumentStaging`), so it reads like any prose file.
+    public static let proseExtensions: Set<String> = ["txt", "text", "md", "markdown", "csv", "tsv", "log", "pdf"]
 
     static let askingWords: Set<String> = [
         "what", "when", "where", "who", "whom", "whose", "which", "why", "how", "is", "are", "was", "were",

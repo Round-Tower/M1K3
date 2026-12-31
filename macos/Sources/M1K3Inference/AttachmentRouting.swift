@@ -14,6 +14,9 @@
 //  fileImporters in ContentView / ChatScreen.
 //  Review: Kev + claude-opus-5-5, 2026-10-19 — `imagesAccepted(brainSees:homeBrainActive:)`: no image is offered
 //  while Brain at Home answers, which can't carry one. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-31 — PDFs, for the shell that says it takes them (`documentsAccepted`: the
+//  phone's ＋ grayed them out while the store page said "add PDFs"). Off by default: the Mac's paperclip still
+//  gets a PDF as a file and refuses it by name. Confidence 0.85.
 //
 
 import Foundation
@@ -26,6 +29,8 @@ public enum AttachmentRouting {
         /// Images picked while the brain can't see them. The shell names these
         /// in its error rather than dropping them silently.
         public var refusedImages: [URL] = []
+        /// PDFs, for a shell that takes them: into the Library, then onto the question (`DocumentStaging`).
+        public var documents: [URL] = []
     }
 
     /// What the file path accepted before the merge; FileTextExtractor has the
@@ -39,21 +44,29 @@ public enum AttachmentRouting {
         brainSees && !homeBrainActive
     }
 
-    /// The one picker's types. Images are offered only to a brain that can see.
-    public static func contentTypes(imagesAccepted: Bool) -> [UTType] {
-        imagesAccepted ? [.image] + fileTypes : fileTypes
+    /// The one picker's types. Images are offered only to a brain that can see; a PDF is read as text, so any
+    /// brain takes one, where the shell does.
+    public static func contentTypes(imagesAccepted: Bool, documentsAccepted: Bool = false) -> [UTType] {
+        (imagesAccepted ? [.image] : []) + fileTypes + (documentsAccepted ? [.pdf] : [])
     }
 
-    public static func route(_ urls: [URL], imagesAccepted: Bool) -> Route {
+    /// A shell that doesn't take documents gets a PDF among `files`, where the extractor refuses it by name.
+    public static func route(_ urls: [URL], imagesAccepted: Bool, documentsAccepted: Bool = false) -> Route {
         var route = Route()
         for url in urls {
             if isImage(url) {
                 if imagesAccepted { route.images.append(url) } else { route.refusedImages.append(url) }
+            } else if documentsAccepted, isPDF(url) {
+                route.documents.append(url)
             } else {
                 route.files.append(url)
             }
         }
         return route
+    }
+
+    public static func isPDF(_ url: URL) -> Bool {
+        UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) ?? false
     }
 
     static func isImage(_ url: URL) -> Bool {
