@@ -34,8 +34,8 @@
   "description": "What runs on your Mac, what ever touches the network, and how to verify it. M1K3's privacy is architectural — the exceptions are documented plainly.",
   "url": "https://m1k3.app/privacy",
   "image": "https://m1k3.app/og.png",
-  "author": { "@type": "Organization", "name": "Round Tower", "url": "https://round-tower.ie" },
-  "publisher": { "@type": "Organization", "name": "Round Tower", "url": "https://round-tower.ie" },
+  "author": { "@type": "Organization", "@id": "https://round-tower.ie/#organisation", "name": "Round Tower", "url": "https://round-tower.ie" },
+  "publisher": { "@type": "Organization", "@id": "https://round-tower.ie/#organisation", "name": "Round Tower", "legalName": "Round Tower Software Limited", "url": "https://round-tower.ie" },
   "datePublished": "2026-07-10",
   "dateModified": "2026-11-22"
 }
@@ -386,6 +386,10 @@
      a file's chat keeps the web off, scoped "From 1.5" because the page is live before the store build (#889's
      second pass). MERGE ONLY WITH THE FIX. dateModified 2026-11-22. Confidence 0.85.
      Review: Kev + claude-opus-5.6, 2026-12-24 — the small Mini brain on a Mac is LFM3, about 1 GB (was LFM2.5's 630 MB). Confidence 0.9.
-     Review: Kev + claude-opus-5-6, 2026-12-28 — a note from Settings on iPhone and iPad (2.0). Confidence 0.85. -->
+     Review: Kev + claude-opus-5-6, 2026-12-28 — a note from Settings on iPhone and iPad (2.0). Confidence 0.85.
+     Review: claude-fable-5.2, 2026-12-31 — the JSON-LD author and publisher point at the studio's one node
+     (@id https://round-tower.ie/#organisation, declared on round-tower.ie) and the publisher's legalName is spelled
+     in full, so a search engine or an assistant reads one company across our sites. Visible copy untouched;
+     dateModified NOT bumped. Confidence 0.85. -->
 </body>
 </html>
