@@ -14,6 +14,8 @@ package app.m1k3.ai.domain.tts
  * gave 2.1 s of speech on a Mac gave 12.6 s of NaN through the app's ONNX
  * Runtime on an arm64 emulator.
  * Prior: none (new file).
+ * Review: Kev + claude-opus-5-6, 2026-12-31 — a [PinnedFile] names its repository, so M1K3's ears (EarPack) are pinned the
+ * same way. The voice's own files are unchanged.
  */
 object KokoroVoicePack {
     const val REPO = "onnx-community/Kokoro-82M-v1.0-ONNX"
@@ -25,8 +27,10 @@ object KokoroVoicePack {
         val localName: String,
         val bytes: Long,
         val sha256: String,
+        val repo: String = REPO,
+        val revision: String = REVISION,
     ) {
-        val url: String get() = "https://huggingface.co/$REPO/resolve/$REVISION/$remotePath"
+        val url: String get() = "https://huggingface.co/$repo/resolve/$revision/$remotePath"
 
         fun isWhole(bytesOnDisk: Long): Boolean = bytesOnDisk == bytes
     }

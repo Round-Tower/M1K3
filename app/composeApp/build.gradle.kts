@@ -176,7 +176,9 @@ android {
     ndkVersion = libs.versions.ndk.get()
 
     defaultConfig {
-        applicationId = "app.m1k3"
+        // -Pm1k3.idSuffix=.try gives a local build its own id, to sit beside the store's on a phone (2026-12-31).
+        // Never for a store build: tools/play builds without it.
+        applicationId = "app.m1k3" + (findProperty("m1k3.idSuffix") as String? ?: "")
         minSdk =
             libs.versions.android.minSdk
                 .get()

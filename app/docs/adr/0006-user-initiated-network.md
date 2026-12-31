@@ -317,6 +317,14 @@ downloadable Gemini Nano has been tried. Four independent reads before the first
 code, one of its security) found, among other things, that a yes could outlive what the person meant;
 points 2 and 3 are as they stand after that.
 
+## Addendum, 2026-12-31: M1K3's ears
+
+Two files from Hugging Face (`TelegramMessenger/TinyASR`, 34 MB together), pinned and hashed, through
+`HttpModelDownloadManager` after a tap on a control that names the size and the host (Settings > Voice, or the recorder's
+list). No new network caller. Once here, voice mode and dictation listen with them and not with the phone's recogniser, so the
+warning that speech may use the internet (`SpeechWhere`) has nothing to warn of. Signed: Kev + claude-opus-5-6 (this addendum
+only). Confidence 0.85.
+
 ## Addendum, 2026-12-15: a tapped source can be read
 
 A web answer was built from the search service's snippets alone, and on Kev's Pixel those answers

@@ -94,6 +94,7 @@ import app.m1k3.ai.domain.recorder.Waveform
 import app.m1k3.ai.domain.sound.Touch
 import app.m1k3.ai.domain.voice.VoiceControls
 import kotlinx.coroutines.delay
+import app.m1k3.ai.assistant.ui.EarsOffer
 import org.koin.compose.koinInject
 
 /**
@@ -591,6 +592,7 @@ private fun Recordings(
                     }
                 }
         }
+        item(key = "ears") { EarsOffer(Modifier.padding(top = MaSpacing.base)) }
         item(key = "about") {
             Text(
                 text = RecorderCopy.ABOUT,

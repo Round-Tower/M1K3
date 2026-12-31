@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Hearing
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Mic
@@ -763,6 +764,8 @@ private fun VoiceGroup(prefs: PreferencesStoreInterface) {
     SettingsGroup(Section.Voice) {
         OwnVoiceRow()
         RowDivider()
+        EarsRow()
+        RowDivider()
         SwitchRow(
             icon = Icons.AutoMirrored.Filled.VolumeUp,
             title = SettingsCopy.SPEAK_REPLIES,
@@ -1111,6 +1114,20 @@ private fun AboutGroup(onNavigateToLicenses: () -> Unit) {
     }
 }
 
+/** M1K3's ears: a download the person asks for, its size and host said first (Ears.kt). Kev + claude-opus-5-6, 2026-12-31. */
+@Composable
+private fun EarsRow() {
+    val store: app.m1k3.ai.assistant.ear.EarStore = koinInject()
+    val state by store.state.collectAsState()
+    SettingsRow(
+        icon = Icons.Default.Hearing,
+        title = app.m1k3.ai.domain.ear.EarCopy.TITLE,
+        modifier = Modifier.testTag("ears"),
+        detailContent = { EarsLine(state) },
+        trailing = { EarsButton(store, state) },
+    )
+}
+
 /**
  * M1K3's own voice (Daniel, on Kokoro): a download the user asks for, with its
  * size said first. Until it is on the phone, the phone's voice speaks.
@@ -1121,6 +1138,8 @@ private fun AboutGroup(onNavigateToLicenses: () -> Unit) {
  * Prior: Unknown.
  * Review: Kev + claude-opus-5.5, 2026-12-06 — drawn as an overhaul row (an icon, the line under it, the
  * button at the end); the states and actions are unchanged. Confidence 0.7.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 — M1K3's ears (EarsRow, above) sit under this row and are asked for the same
+ * way. This row is unchanged. Confidence 0.7: not seen on a phone.
  */
 @Composable
 private fun OwnVoiceRow() {

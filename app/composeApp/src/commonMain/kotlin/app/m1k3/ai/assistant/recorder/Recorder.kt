@@ -112,6 +112,9 @@ interface Listener {
     /** Whether the app's brain, as it is now, can listen at all. */
     fun canListen(): Boolean
 
+    /** What the person is told when it cannot. */
+    fun cannotSays(): String = RecorderCopy.NEEDS_LISTENER
+
     /**
      * What is said in [wav]. A null success means the brain was changed while it listened, so
      * what came back may be cut short and is thrown away.
@@ -188,6 +191,9 @@ data class RecorderUiState(
  * leaving does not lose it, and a write asked for with nobody there reads nothing.
  * Confidence 0.6: tested against fakes; the card and the microphone behind it are Android's,
  * and are tried on the emulator only.
+ *
+ * Review: Kev + claude-opus-5-6, 2026-12-31 — what is said when nothing can listen is the listener's ([Listener.cannotSays]),
+ * since there may be ears to get (ADR 0016). Confidence unchanged.
  */
 class Recorder(
     private val microphone: Microphone,
@@ -335,7 +341,7 @@ class Recorder(
         // Asked for with nobody at the screen: nothing is read and nothing is heard.
         if (!present) return say(RecorderCopy.STOPPED)
         if (owed?.first == startedAt) owed = null
-        if (!listener.canListen()) return say(listOfNotNull(saying, RecorderCopy.NEEDS_LISTENER).joinToString(" "))
+        if (!listener.canListen()) return say(listOfNotNull(saying, listener.cannotSays()).joinToString(" "))
         // Said before the sound is read: the screen must not offer Delete or Record in the gap.
         _state.update { it.copy(transcribing = startedAt, done = 0, of = 0, notice = saying) }
         lateinit var job: Job
