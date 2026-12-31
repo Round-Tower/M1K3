@@ -138,6 +138,8 @@ import org.koin.compose.koinInject
  * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — it can be opened at a sentence ([RecorderOpening]).
  * Review: Kev + claude-opus-5-6, 2026-12-31 (its pre-push review) — a "Hear it" left before it played is over, and one that
  * finds M1K3 busy says so.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (the bot's pass on #1071) — that notice goes once M1K3 is free; it came back on every
+ * later recording. Read and compiled, not walked on a screen.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -291,6 +293,9 @@ fun RecorderScreen(
         stopPlaying()
         if (player.play(shelf.file(moment.startedAt), fromMs = moment.atMs ?: 0)) playing = moment.startedAt
     }
+
+    // What was held back is ready once M1K3 is free: the next recording has nothing to say about it.
+    LaunchedEffect(busy) { if (!busy) heldBack = false }
 
     // Read as a recording begins: whether its card can be shown, and so whether it survives leaving.
     val cardAllowed = remember(state.recording) { RecorderService.allowed(context) }
