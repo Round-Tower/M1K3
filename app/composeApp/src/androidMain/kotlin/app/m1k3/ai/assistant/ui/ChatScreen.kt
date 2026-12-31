@@ -98,6 +98,7 @@ import app.m1k3.ai.assistant.chat.collectAsState
 import app.m1k3.ai.assistant.chat.isGenerating
 import app.m1k3.ai.assistant.chat.isInputEnabled
 import app.m1k3.ai.assistant.chat.isQuietChat
+import app.m1k3.ai.assistant.chat.leftByBrainChange
 import app.m1k3.ai.assistant.chat.isReady
 import app.m1k3.ai.assistant.chat.toEmoji
 import app.m1k3.ai.assistant.chat.toUserMessage
@@ -169,7 +170,7 @@ import androidx.compose.runtime.collectAsState as collectFlowAsState
  * Review: Kev + claude-sonnet-5-6, 2026-12-31: no bright face, success buzz or long-work permission ask in a quiet
  * chat (#1045). Prior: Unknown. Confidence 0.6: not seen on a screen.
  * Review: Kev + claude-sonnet-5-6, 2026-12-31: a failed brain no longer covers a quiet chat or strands an ask from
- * Home ([chatSurface]). Confidence 0.6: the screen is not seen.
+ * Home ([chatSurface]); no new-chat warning for a quiet chat. Confidence 0.6: the screen is not seen.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -867,7 +868,7 @@ fun ChatScreen(
                         // Only with a ready brain and nothing generating: a switch while one
                         // is still loading would load a second model beside it.
                         enabled = uiState.isInputEnabled,
-                        hasChat = !preConversation,
+                        hasChat = leftByBrainChange(uiState.messages),
                         // With a transcript on screen the row under the face is hidden, so
                         // the download or wake-up is said here instead.
                         status =
