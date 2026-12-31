@@ -331,6 +331,16 @@
 //  best first, and into the retry; no web check beside a held document; the agent turn has no web tool beside a
 //  named document even when the web is asked for, and says so. The held branch after an agent search is gone, as it
 //  could no longer run. Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 — on the hashing arm the document chunks are HashingKeywordLane's
+//  ranked find, not the cosine lane plus one strict-AND chunk. Gemma and Qwen arms untouched. Confidence 0.75.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 — two hashing-arm and source fixes: a kept document beats a
+//  lookup only when the question says it is theirs (`documentsBeatALookup`), and a web answer's unread passages
+//  are noted so they are not listed under it (`UnreadSourcesLedger`; every arm). Confidence 0.8.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 (2) — folded an independent review: the hashing arm's agent turn
+//  with web tools carries no passages; the word search reads the typed words, not an attached file; a retried web
+//  answer lists no unread document; no document cosine is run there; the notice says whether lemmas work.
+//  Confidence 0.75.
+//
 
 import Foundation
 import M1K3Agent
@@ -359,6 +369,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// The URLs this turn's app-built provenance block cited (#839); drained by `collectedCitedURLs()`.
     private let citedLedger = CitedURLLedger()
     private let searchMissLedger = SearchMissLedger()
+    private let unreadSources = UnreadSourcesLedger()
     /// The user's reasoning preference, read fresh each turn (Settings picker:
     /// Auto / Always think / Fast answers) — same per-turn pattern as tools.
     private let thinkingModeProvider: @Sendable () -> ThinkingMode
@@ -700,6 +711,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         _ = sourceCollector?.drain()
         _ = citedLedger.drain()
         _ = searchMissLedger.drain()
+        _ = unreadSources.drain()
         // Self-query router (prompt-hardening v2): a question about M1K3
         // itself never touches retrieval — nothing embedded, nothing injected
         // — and the corpus-reaching tools are withheld from the turn below.
@@ -725,7 +737,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             // own city when the query leaned even slightly documentary).
             let retrieved = try store.searchGrounding(
                 query: question, queryVector: queryVector,
-                documentLimit: topK, memoryLimit: memoryTopK,
+                // The hashing arm's documents come from the word search below, so none are ranked by cosine.
+                documentLimit: HashingKeywordLane.serves(embedder.fingerprint) ? 0 : topK, memoryLimit: memoryTopK,
                 excludedKinds: excludedKinds
             )
             // Gate on relevance: each lane ALWAYS returns something, even for "what
@@ -743,21 +756,21 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             // verdict is the relevance floor's alone, so a floor tuned from the
             // log never absorbs a #286 drop (review 12 on #288).
             Self.logGateDecision(retrieved: retrieved, kept: chunks + memories)
-            // #670: the hashing cone never reaches a whole-document chunk on a keyword
-            // question; one strict-AND BM25 chunk stands in when no document cleared.
-            // An extra, never a reason to fail the turn: a store error answers ungrounded.
-            if chunks.isEmpty {
-                do {
-                    if let keyword = try HashingKeywordLane.admit(
-                        store: store, query: question, fingerprint: embedder.fingerprint,
-                        excludedKinds: excludedKinds
-                    ) {
-                        Self.log.notice("hashing keyword lane: 1 document chunk admitted")
-                        chunks = [keyword]
-                    }
-                } catch {
-                    Self.log.notice("hashing keyword lane failed: \(error.localizedDescription, privacy: .public)")
+            // On the hashing arm documents are found by their words, not the hashed cosine, which mostly
+            // measured function words (HashingKeywordLane). Memories keep the cosine lane above.
+            // A store error answers without documents: never a reason to fail the turn.
+            do {
+                let typed = Self.typedWords(question)
+                if let found = try HashingKeywordLane.search(
+                    store: store, query: typed, fingerprint: embedder.fingerprint,
+                    excludedKinds: excludedKinds, limit: topK
+                ) {
+                    chunks = found
+                    let language = HashingKeywordLane.language(of: typed)
+                    Self.log.notice("hashing document search: \(found.count, privacy: .public) chunk(s), lemmas \(language, privacy: .public) \(HashingKeywordLane.hasLemmas(language), privacy: .public)")
                 }
+            } catch {
+                Self.log.notice("hashing document search failed: \(error.localizedDescription, privacy: .public)")
             }
             // #286's wiring-shaped self notes never reach the prompt, so they
             // must not spend the grounding budget either (review 4 on #288: a
@@ -1011,10 +1024,19 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                     agentTools = ToolDispatch.homePalette(agentTools)
                     if ToolDispatch.wantsTheWebToo(question) { closing = AppLines.line(AppLines.documentOnly, for: question) }
                 }
+                // The hashing arm keeps a passage for a shared word or two. An agent that can reach the web writes
+                // its own queries, so there it gets none the question didn't name (a named one has no web beside it).
+                var agentChunks = turnChunks
+                if HashingKeywordLane.serves(embedder.fingerprint),
+                   agentTools.contains(where: { ToolPalettePolicy.webToolNames.contains($0.name) })
+                {
+                    agentChunks = []
+                    unreadSources.note(turnChunks)
+                }
                 await runAgentTurn(
                     question: question,
                     images: images,
-                    chunks: turnChunks,
+                    chunks: agentChunks,
                     memories: cappedMemories,
                     history: history,
                     tools: agentTools,
@@ -1070,6 +1092,23 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// 3 on #288: a wiring-only hit reported "grounded" for an empty block).
     static func usableMemories(_ memories: [ChunkHit]) -> [ChunkHit] {
         memories.filter { !SelfNoteClassifier.isWiringNote(title: $0.itemTitle, text: $0.content) }
+    }
+
+    /// Whether a kept document answers in place of a reference lookup. On the hashing arm documents are found
+    /// by shared words, so a world question can keep someone's private page: there the question must also say
+    /// the thing is theirs ("my", "our"). A world question answered from a private document is the worse miss.
+    private func documentsBeatALookup(_ question: String, chunks: [ChunkHit]) -> Bool {
+        guard Self.keptUserDocument(chunks) else { return false }
+        return !HashingKeywordLane.serves(embedder.fingerprint)
+            || HashingKeywordLane.saysItIsTheirs(Self.typedWords(question))
+    }
+
+    /// The message without any attached file's text, or the line that stands in for it.
+    static func typedWords(_ question: String) -> String {
+        guard FileAttachment.carriesContextBlocks(question) else { return question }
+        let marked = FileAttachment.omittingContextBlocks(from: question)
+        guard let end = marked.range(of: "\n\n") else { return "" }
+        return String(marked[end.upperBound...])
     }
 
     /// Whether the kept document-lane chunks hold one of the USER's own documents, the premise
@@ -1467,7 +1506,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         let namesTheirs = !holdsFile && Self.namesAKeptDocument(question, chunks: chunks)
         let webToo = namesTheirs && ToolDispatch.wantsTheWebToo(question)
         var pick = ToolDispatch.documentCorrected(
-            corrected, documentsKept: Self.keptUserDocument(chunks), questionStays: namesTheirs && !webToo,
+            corrected, documentsKept: documentsBeatALookup(question, chunks: chunks), questionStays: namesTheirs && !webToo,
             webAskedToo: webToo && tools.contains { $0.name == "web_search" }
         )
         if pick != corrected, pick.tool == ToolPick.noTool {
@@ -1608,6 +1647,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 return outcome
             }
             Self.log.notice("tool dispatch: the search brought nothing back — said so, nothing generated")
+            unreadSources.note(chunks)
             continuation.yield(Self.searchMissLine(retry: searchWorthRetrying, for: question))
             return .answered
         }
@@ -1688,6 +1728,11 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             rules: notThere ? LookupCheck.missRules : Self.dispatchRules,
             onActivity: onActivity, continuation: continuation
         )
+        // A web answer is written from what the tools returned: the kept passages were not in its prompt, bar
+        // any document text put beside the results. So is the synthesis below, which reads the results alone.
+        if ran.contains(where: { ToolDispatch.webSourced.contains($0.plan.tool.name) }) {
+            unreadSources.note(chunks.filter { chunk in held?.contains(chunk.content) != true })
+        }
         let steps = ran.enumerated().map { index, result in
             ReasoningStep(
                 iteration: index + 1, thought: "",
@@ -2145,6 +2190,10 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
 
     public func collectedSearchMiss() -> Bool {
         searchMissLedger.drain()
+    }
+
+    public func collectedUnreadSources() -> Set<UUID> {
+        unreadSources.drain()
     }
 
     public func collectedSources() -> [ChunkHit] {
@@ -2812,6 +2861,22 @@ final class CitedURLLedger: Sendable {
 
     func drain() -> [String] {
         urls.withLock { held in
+            defer { held = [] }
+            return held
+        }
+    }
+}
+
+/// The turn's kept passages that its answer was written without.
+final class UnreadSourcesLedger: Sendable {
+    private let unread = Mutex<Set<UUID>>([])
+
+    func note(_ chunks: [ChunkHit]) {
+        unread.withLock { $0.formUnion(chunks.map(\.chunkID)) }
+    }
+
+    func drain() -> Set<UUID> {
+        unread.withLock { held in
             defer { held = [] }
             return held
         }

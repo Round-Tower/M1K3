@@ -14,6 +14,11 @@
 //  Context: deterministic (hashing + FTS5), so the bars run in CI beside HashingFloorMeasurementTests.
 //  Confidence: 0.8 — the bars are pinned; the live Mini turn is verify-by-capture.
 //  Format: MurphySig v0.4 (https://murphysig.dev/spec). Prior: none (new file).
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 — the lane now scores passages by the rare words they share
+//  with the question and replaces the hashing cosine for documents. The strict-AND and cosine-first pins
+//  went with it; every no-leak pin above is unchanged. Confidence 0.75.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 (2) — the review's cases (live-sounding document questions, word swaps, long messages,
+//  two-mark letters, possessives); the one-letter-slip pins went with the typo fix. Confidence 0.85.
 //
 
 import Foundation
@@ -67,8 +72,12 @@ struct HashingKeywordLaneTests {
         return store
     }
 
+    private static func search(_ query: String, in store: KnowledgeStore) throws -> [ChunkHit] {
+        try HashingKeywordLane.search(store: store, query: query, fingerprint: HashingEmbeddingService().fingerprint) ?? []
+    }
+
     private static func admit(_ query: String, in store: KnowledgeStore) throws -> ChunkHit? {
-        try HashingKeywordLane.admit(store: store, query: query, fingerprint: HashingEmbeddingService().fingerprint)
+        try search(query, in: store).first
     }
 
     @Test(
@@ -113,6 +122,15 @@ struct HashingKeywordLaneTests {
         #expect(try Self.admit("cork", in: store)?.itemTitle == "Cork")
     }
 
+    @Test(
+        "a live-data word does not hide the person's own document when they say it is theirs",
+        arguments: ["what is the price in my quote", "is our quote price current", "wie ist der price in meinem quote"]
+    )
+    func theirOwnDocumentStillAnswers(query: String) async throws {
+        let store = try await Self.store([("Quote", "The price in the current quote is 900 euro for the boiler.")])
+        #expect(try Self.admit(query, in: store)?.itemTitle == "Quote")
+    }
+
     @Test("a question about the notes themselves, with no subject, admits nothing")
     func containerWordsAdmitNothing() async throws {
         let store = try await Self.store([(Self.lairTitle, Self.lairText)])
@@ -129,15 +147,15 @@ struct HashingKeywordLaneTests {
         #expect(hits.map(\.itemTitle) == [Self.lairTitle])
     }
 
-    @Test("the lane stands down when the cosine lane already kept a document")
-    func standsDownBehindTheCosineLane() async throws {
+    @Test("on the hashing arm the lane, not the cosine, decides which documents ground")
+    func replacesTheCosineLane() async throws {
         let embedder = HashingEmbeddingService()
-        let store = try await Self.store([(Self.lairTitle, Self.lairText), (Self.loafTitle, Self.loafText)])
-        // This phrasing clears the hashing chunk floor on its own (0.504 measured on #670).
+        // Shares only function words with the question: the cosine lane kept this kind of chunk.
+        let filler = "What did the and about the and what did the about the what did the about the."
+        let store = try await Self.store([(Self.lairTitle, Self.lairText), ("Filler", filler)])
         let hits = try await GroundedSearch.run(
             store: store, embedder: embedder, query: "what did the architect say about the roofline?", limit: 5
         )
-        #expect(hits.filter { $0.kind != .memory }.allSatisfy { $0.similarity ?? 0 >= EmbedderFloors.hashing.chunk })
         #expect(hits.map(\.itemTitle) == [Self.lairTitle])
     }
 
@@ -149,19 +167,202 @@ struct HashingKeywordLaneTests {
         }
     }
 
-    @Test("a relaxed (OR) match never counts: every content word must be in the chunk")
-    func relaxedNeverAdmits() async throws {
+    @Test("one shared word among three is not enough")
+    func oneSharedWordIsACoincidence() async throws {
         let store = try await Self.store([(Self.lairTitle, Self.lairText)])
-        // "roofline" is in the notes; "gutters" is not. The OR retry would match.
-        #expect(try store.searchFTS(query: "roofline gutters").isEmpty == false, "the relaxed retry does match")
-        #expect(try Self.admit("roofline gutters", in: store) == nil)
+        #expect(try Self.admit("roofline gutters chimney", in: store) == nil)
+    }
+
+    @Test("most of the content words are enough: the strict AND missed these")
+    func partialMatchAdmits() async throws {
+        let store = try await Self.store([(Self.lairTitle, Self.lairText), (Self.loafTitle, Self.loafText)])
+        let hit = try Self.admit("were the dormers and the roofline approved by the officer", in: store)
+        #expect(hit?.itemTitle == Self.lairTitle)
+    }
+
+    @Test(
+        "another form of the word still finds the passage",
+        arguments: ["why was the dormer rejected"]
+    )
+    func inflections(query: String) async throws {
+        let store = try await Self.store([(Self.lairTitle, Self.lairText), (Self.loafTitle, Self.loafText)])
+        #expect(try Self.admit(query, in: store)?.itemTitle == Self.lairTitle)
+    }
+
+    @Test(
+        "a word of three letters finds its plural",
+        arguments: [
+            ("can i get a dog?", "Dogs need the landlord's written consent."),
+            ("where can i leave the car", "Cars are parked behind the building."),
+            ("is there a job going", "Jobs are pinned to the board by the door."),
+            ("what about the gym", "Both gyms are shut."),
+        ]
+    )
+    func shortWordsFindTheirPlural(query: String, text: String) async throws {
+        let store = try await Self.store([("Notice", text)])
+        #expect(try Self.admit(query, in: store)?.itemTitle == "Notice", "\(query)")
+    }
+
+    @Test(
+        "a short word does not match a longer word that only starts the same way",
+        arguments: [
+            ("car", "The card and the carpet were careful choices."), ("dog", "Church dogma was debated."),
+            ("job", "The jobless figures were published."), ("gym", "A gymnastics display is planned."),
+            ("cat", "Each category is listed in the catalogue."),
+        ]
+    )
+    func shortWordsMatchNothingLonger(query: String, text: String) async throws {
+        let store = try await Self.store([("Notice", text)])
+        #expect(try Self.search(query, in: store).isEmpty, "\(query)")
+    }
+
+    @Test(
+        "with no dictionary forms (the Simulator), a plural and its singular still meet",
+        arguments: [
+            ("can i get a dog?", "Dogs need the landlord's written consent."),
+            ("what about the dormer", "Dormers were turned down."),
+            ("where are the dormers", "A dormer sits at the rear."),
+            ("what about policies", "The policy runs for a year."),
+            ("where are the boxes", "One box is in the hall."),
+        ]
+    )
+    func pluralsWithoutLemmas(query: String, text: String) async throws {
+        let store = try await Self.store([("Notice", text)])
+        let hit = try HashingKeywordLane.$lemmasOff.withValue(true) { try Self.admit(query, in: store) }
+        #expect(hit?.itemTitle == "Notice", "\(query)")
+    }
+
+    @Test(
+        "with no dictionary forms, a longer word still does not match a shorter one",
+        arguments: [("car", "The card and the carpet were careful choices."), ("notes", "We do not.")]
+    )
+    func pluralsWithoutLemmasStayNarrow(query: String, text: String) async throws {
+        let store = try await Self.store([("Notice", text)])
+        let hits = try HashingKeywordLane.$lemmasOff.withValue(true) { try Self.search(query, in: store) }
+        #expect(hits.isEmpty, "\(query)")
+    }
+
+    @Test(
+        "a question about a document is searched, whatever live-sounding word it holds",
+        arguments: [
+            ("What does the lease say about price increases?", "Price increases are capped at two percent each year."),
+            ("What temperature should I wash towels at?", "Wash towels at 60 degrees, the temperature on the label."),
+            ("what does the lease say about the weather", "The tenant keeps the property safe from bad weather."),
+            ("what is the current balance", "The current balance is 40 euro."),
+            ("what does the manual say about the news button", "The news button on the manual remote."),
+        ]
+    )
+    func liveSoundingDocumentQuestions(query: String, text: String) async throws {
+        let store = try await Self.store([("Notice", text)])
+        #expect(try Self.admit(query, in: store)?.itemTitle == "Notice", "\(query)")
+    }
+
+    @Test(
+        "a word is never swapped for another one letter away",
+        arguments: [("hotels in paris", "The parts are listed inside."), ("a walk on the trail", "The trial lasts a week.")]
+    )
+    func noWordSwaps(query: String, text: String) async throws {
+        let store = try await Self.store([("Notice", text)])
+        #expect(try Self.search(query, in: store).isEmpty, "\(query)")
+    }
+
+    @Test("a long message is cut before its words are read")
+    func longMessagesAreCut() {
+        let long = String(repeating: "boiler service ", count: 100) + "zebra"
+        let words = HashingKeywordLane.searchTerms(long).compactMap(\.word)
+        #expect(words.contains("boiler"))
+        #expect(!words.contains("zebra"))
+    }
+
+    @Test("a word with two marks on a letter is still found (Vietnamese)")
+    func twoMarks() async throws {
+        let store = try await Self.store([("Nha", "Tiền thuê nhà là năm triệu đồng mỗi tháng.")])
+        #expect(try Self.admit("tiền triệu đồng", in: store)?.itemTitle == "Nha")
+    }
+
+    @Test(
+        "my and our, and not the Spanish or Portuguese words that only look like them",
+        arguments: [
+            ("notre bail", true), ("my lease", true), ("minha renda", true), ("moramos nos Estados Unidos", false),
+            ("cuánto pago este mes", false),
+        ]
+    )
+    func possessives(query: String, theirs: Bool) {
+        #expect(HashingKeywordLane.saysItIsTheirs(query) == theirs, "\(query)")
+    }
+
+    @Test("a word in the title counts toward the passage")
+    func titleWordsCount() async throws {
+        let store = try await Self.store([("Dishwasher manual", "Turn the filter a quarter turn and rinse it weekly.")])
+        #expect(try Self.admit("dishwasher filter", in: store) != nil)
+    }
+
+    @Test("a heading's words count: the chunker files some lines as headings")
+    func headingWordsCount() async throws {
+        let store = try await Self.store([("Manual", "1.1 Descaling\nRun it empty with vinegar once a month.")])
+        #expect(try Self.admit("descaling", in: store) != nil)
+    }
+
+    @Test("several passages come back, the best first, no more than asked for")
+    func ranksAndLimits() async throws {
+        let store = try await Self.store([
+            ("Half", "The boiler is serviced in May."),
+            ("Whole", "The boiler service costs 90 euro and the warranty ends in May."),
+            ("Other", "The garden gate is painted green."),
+        ])
+        let hits = try Self.search("boiler service warranty", in: store)
+        #expect(hits.map(\.itemTitle) == ["Whole", "Half"])
+        let one = try HashingKeywordLane.search(
+            store: store, query: "boiler service warranty",
+            fingerprint: HashingEmbeddingService().fingerprint, limit: 1
+        )
+        #expect(one?.map(\.itemTitle) == ["Whole"])
+    }
+
+    @Test("the right passage is found among many documents that share words with it")
+    func largeLibrary() async throws {
+        let others = (0 ..< 120).map { ("Note \($0)", "Meeting \($0): the budget, the roof and the schedule were discussed.") }
+        let store = try await Self.store(others + [(Self.lairTitle, Self.lairText)])
+        #expect(try Self.admit("were dormers discussed for the roof", in: store)?.itemTitle == Self.lairTitle)
+    }
+
+    static let flat = [
+        ("Mietvertrag", "Die Miete beträgt 1450 Euro und ist am Ersten des Monats fällig. Haustiere sind nur mit Erlaubnis gestattet."),
+        ("Bail", "Le loyer est de 1450 euros, payable le premier du mois. Les animaux sont interdits sans accord écrit."),
+        ("Contrato", "El alquiler es de 1450 euros y vence el primero de cada mes. No se permiten mascotas sin permiso."),
+        ("Arrendamento", "A renda é de 1450 euros e vence no primeiro dia do mês. Animais só com autorização por escrito."),
+    ]
+
+    @Test(
+        "German, French, Spanish and Portuguese questions find their own document",
+        arguments: [
+            ("Wann ist die Miete fällig?", "Mietvertrag"),
+            ("Sind Haustiere erlaubt?", "Mietvertrag"),
+            ("Quand faut-il payer le loyer ?", "Bail"),
+            ("Est-ce que les animaux sont autorisés ?", "Bail"),
+            ("¿Cuándo vence el alquiler?", "Contrato"),
+            ("Quando vence a renda?", "Arrendamento"),
+        ]
+    )
+    func otherLanguages(query: String, title: String) async throws {
+        let store = try await Self.store(Self.flat)
+        #expect(try Self.search(query, in: store).map(\.itemTitle).first == title)
+    }
+
+    @Test(
+        "function words in those languages admit nothing",
+        arguments: ["Was ist das für eine?", "Qu'est-ce que tu as ?", "¿Qué es lo que hay?", "O que é que você tem?"]
+    )
+    func otherLanguageFunctionWords(query: String) async throws {
+        let store = try await Self.store(Self.flat)
+        #expect(try Self.search(query, in: store).isEmpty)
     }
 
     @Test("a real embedder never reaches the lane")
     func onlyTheHashingArm() async throws {
         let store = try await Self.store([(Self.lairTitle, Self.lairText)])
         for fingerprint in ["embeddinggemma-2/mrl512", "qwen3-embed-512", ""] {
-            #expect(try HashingKeywordLane.admit(store: store, query: "roofline", fingerprint: fingerprint) == nil)
+            #expect(try HashingKeywordLane.search(store: store, query: "roofline", fingerprint: fingerprint) == nil)
         }
     }
 
@@ -174,14 +375,14 @@ struct HashingKeywordLaneTests {
     @Test("excluded kinds stay excluded")
     func excludedKinds() async throws {
         let store = try await Self.store([(Self.lairTitle, Self.lairText)])
-        let hit = try HashingKeywordLane.admit(
+        let hits = try HashingKeywordLane.search(
             store: store, query: "roofline", fingerprint: HashingEmbeddingService().fingerprint,
             excludedKinds: [.document]
         )
-        #expect(hit == nil)
+        #expect(hits == [])
     }
 
-    @Test("GroundedSearch admits one keyword chunk on the hashing arm, and only when the cosine lane kept no document")
+    @Test("GroundedSearch serves the lane on the hashing arm")
     func groundedSearchUsesTheLane() async throws {
         let embedder = HashingEmbeddingService()
         let store = try await Self.store([(Self.lairTitle, Self.lairText), (Self.loafTitle, Self.loafText)])

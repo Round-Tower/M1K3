@@ -13,6 +13,12 @@
 //
 //  Signed: Kev + claude-opus-4-8, 2026-06-06, Confidence 0.95,
 //  Prior: internal knowledge-server project, DocumentChunker.swift (Kev, HIGH confidence)
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 — a bare number followed by a lowercase word, or by a line that
+//  ends like a sentence, is not a heading ("500 g strong white flour, ..." was filed as one and left the
+//  embedded text). New imports only: stored chunks are not re-cut. Confidence 0.8.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 (2) — "3 Why does it beep?" and "3 iPhone setup" are headings again:
+//  this reaches the Mac's Gemma vectors on new imports, so it excludes as little as it can. Confidence 0.8.
+//
 
 import Foundation
 
@@ -126,6 +132,14 @@ public enum DocumentChunker {
     static func parseHeading(_ trimmedLine: String) -> String? {
         let pattern = #/\s*(\d+(?:\.\d){0,3})\s+(\p{L}.{2,79})/#
         guard let match = try? pattern.wholeMatch(in: trimmedLine) else { return nil }
+        // A bare number also starts quantities and sentences ("500 g flour, ...", "14 March is the day.").
+        // There the title must start like one (a capital, a script without case, or "iPhone") and not end a
+        // statement.
+        if !match.1.contains(".") {
+            let title = match.2
+            let startsSmall = title.first?.isLowercase == true && title.dropFirst().first?.isUppercase != true
+            if startsSmall || ".!;,".contains(title.last ?? " ") { return nil }
+        }
         return "\(match.1) \(match.2)"
     }
 

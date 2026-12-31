@@ -150,6 +150,9 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `hasMessages`, for views that only ask whether the chat is empty. Confidence 0.9.
 //  Review: Kev + claude-opus-5-6, 2026-12-30 — `webSearchMissed` and `collectedSearchMiss()`, so the trace line
 //  doesn't say a failed search was used. Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 — `collectedUnreadSources()`: a web answer no longer lists a
+//  document it never read. Confidence 0.85.
+//
 
 import Foundation
 import M1K3Inference
@@ -223,6 +226,10 @@ public protocol RAGResponding: Sendable {
     /// Whether this turn's web search brought nothing back (an error, or no results), so the transcript's trace line
     /// doesn't read as a search that answered. DESTRUCTIVE like `collectedSources`. Defaults to false.
     func collectedSearchMiss() -> Bool
+
+    /// Passages handed back as this turn's sources that the answer was then written without (a web answer reads
+    /// the tool's result alone), so they are not listed under it. DESTRUCTIVE like `collectedSources`.
+    func collectedUnreadSources() -> Set<UUID>
 }
 
 public extension RAGResponding {
@@ -264,6 +271,10 @@ public extension RAGResponding {
 
     func collectedSearchMiss() -> Bool {
         false
+    }
+
+    func collectedUnreadSources() -> Set<UUID> {
+        []
     }
 }
 
@@ -718,7 +729,8 @@ public final class ChatSession {
                 }
                 break
             }
-            let mergedSources = Self.mergeSources(sources, responder.collectedSources())
+            let unread = responder.collectedUnreadSources()
+            let mergedSources = Self.mergeSources(sources.filter { !unread.contains($0.chunkID) }, responder.collectedSources())
             let citedURLs = responder.collectedCitedURLs()
             let searchMissed = responder.collectedSearchMiss()
             let validation = await CitationValidator.validate(responseText: answer, against: mergedSources)

@@ -29,7 +29,10 @@
 //  App Intent. Confidence 0.8: the order is pinned in GroundedSearchPageTests; margin-over-floor as the
 //  cross-lane score is a heuristic with no blind set behind it yet. Challenged the same day: Gemma's and
 //  Qwen's lanes have comparable margins; hashing's do not, so on hashing floors the lanes take turns.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 — the hashing arm's documents come from HashingKeywordLane
+//  alone (several, ranked), not the cosine lane with a one-chunk stand-in. Confidence 0.75.
 //  Open: score `page`'s order on a held-out query set (KEYEVAL's fixtures would do) before the agent adopts it.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 (2) — no document cosine is run on the hashing arm. Confidence 0.85.
 //
 
 import Foundation
@@ -141,16 +144,18 @@ public enum GroundedSearch {
         let (knowledge, memories) = try GroundingGate.partition(
             store.searchGrounding(
                 query: query, queryVector: queryVector,
-                documentLimit: limit, memoryLimit: limit, excludedKinds: excludedKinds
+                // The hashing arm's documents come from the word search below, so none are ranked by cosine.
+                documentLimit: HashingKeywordLane.serves(embedder.fingerprint) ? 0 : limit, memoryLimit: limit,
+                excludedKinds: excludedKinds
             ),
             floors: .forFingerprint(embedder.fingerprint)
         )
-        // #670: the hashing cone never reaches a whole-document chunk on a keyword
-        // question; one strict-AND BM25 chunk stands in when the cosine lane kept none.
-        if knowledge.isEmpty, let keyword = try? HashingKeywordLane.admit(
-            store: store, query: query, fingerprint: embedder.fingerprint, excludedKinds: excludedKinds
+        // On the hashing arm documents are found by their words, not the hashed cosine (#670 and after).
+        // A store read error answers without documents.
+        if let found = try? HashingKeywordLane.search(
+            store: store, query: query, fingerprint: embedder.fingerprint, excludedKinds: excludedKinds, limit: limit
         ) {
-            return ([keyword], memories)
+            return (found, memories)
         }
         return (knowledge, memories)
     }

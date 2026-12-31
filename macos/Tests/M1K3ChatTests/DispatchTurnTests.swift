@@ -59,6 +59,11 @@
 //  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `DocumentStaysHomeTurnTests`. Confidence 0.9.
 //  Review: Kev + claude-sonnet-5-6, 2026-12-30 — (review of the branch) retrieval's premise is pinned where a
 //  search must still run, and the reviewed cases are added. Confidence 0.9.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 — the two weather questions no longer keep the seeded chunk on
+//  the hashing arm (HashingKeywordLane refuses live data); they still search. Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 (2) — the agent turn beside the web, a retried web answer, an attached file; two source
+//  pins that passed without their change now need it. Confidence 0.85.
+//
 
 import Foundation
 import M1K3Agent
@@ -183,6 +188,23 @@ private struct Cancelling: AgentTool {
     }
 }
 
+/// Hashed vectors under another name: an arm that is not the phone's, as the Mac's embedders are.
+private struct MacSpace: EmbeddingService {
+    private let hashing = HashingEmbeddingService()
+    var dimension: Int {
+        hashing.dimension
+    }
+
+    let fingerprint = "test/not-hashing"
+    func embed(_ text: String) async throws -> [Float] {
+        try await hashing.embed(text)
+    }
+
+    func isAvailable() async -> Bool {
+        true
+    }
+}
+
 private final class Activity: Sendable {
     let items = Mutex<[ResponderActivity]>([])
 }
@@ -194,7 +216,8 @@ private func run(
     staysLocal: (@Sendable (String) -> SearchRouter.Decision)? = nil, noneTakesAgent: Bool = false,
     verdict: ToolNeedRouter.Verdict = .tools, asked: Calls? = nil, told: Calls? = nil, menus: Calls? = nil,
     quickPick: (@Sendable (String, [Float], String) -> ToolPick?)? = nil, seesLastMessage: Bool = false,
-    checksLookups: Bool = false, namesDays: Bool = false, kept: Calls? = nil
+    checksLookups: Bool = false, namesDays: Bool = false, kept: Calls? = nil,
+    embedder: any EmbeddingService = HashingEmbeddingService()
 ) async throws -> String {
     let route = PlainTurnRoute(
         decide: { _ in .init(verdict: verdict, probability: 0.9) },
@@ -213,7 +236,7 @@ private func run(
         namesDays: namesDays
     )
     let responder = try AgentRAGResponder(
-        store: store ?? KnowledgeStore(), embedder: HashingEmbeddingService(), provider: provider,
+        store: store ?? KnowledgeStore(), embedder: embedder, provider: provider,
         toolsProvider: { tools }, ageClauseProvider: { ageClause }, egressClauseProvider: { egress },
         plainRouteProvider: { route }
     )
@@ -1051,13 +1074,12 @@ struct DispatchTurnTests {
     /// 2026-10-26, grounded-long wired like the app: Apple's pick sent "What torque do the hub nuts
     /// take?" to lookup_fact 6 of 6 times on Lil and Big while the gate had kept the manual's chunk,
     /// and the dispatched prompt (the result only) answered with a generic spec, never the 145 Nm.
-    /// The hashing embedder here may admit the chunk by the keyword lane rather than the cone's floor;
-    /// either way the gate kept it, which is all `documentCorrected` reads.
+    /// This is the Mac's arm; the phone's asks for "my" or "our" (below).
     @Test("a lookup_fact pick on a question the user's documents answer is a plain turn over them")
     func lookupOnTheUsersDocumentIsPlain() async throws {
         let question = "What torque do the hub nuts on the trailer axle take?"
         let store = try KnowledgeStore()
-        try await DocumentIngester(store: store, embedder: HashingEmbeddingService()).ingest(
+        try await DocumentIngester(store: store, embedder: MacSpace()).ingest(
             title: "Trailer Service Manual",
             pages: [DocumentPage(
                 pageNumber: 1,
@@ -1072,7 +1094,7 @@ struct DispatchTurnTests {
             try await run(
                 provider, tools: [Recording(name: "lookup_fact", output: "Typically 120–140 lb-ft.", calls: calls)],
                 pick: ToolPick(tool: "lookup_fact", query: "hub nut torque"), question: question, store: store,
-                noneTakesAgent: true
+                noneTakesAgent: true, embedder: MacSpace()
             )
         }
         #expect(text == "145 Nm, in a star pattern.")
@@ -1093,6 +1115,31 @@ struct DispatchTurnTests {
         #expect(unseeded.prompts.first?.contains("WHAT lookup_fact RETURNED JUST NOW") == true)
     }
 
+    /// The phone finds documents by shared words, so a world question can keep someone's private page. There a
+    /// kept document beats a lookup only when the question says it is theirs.
+    @Test("on the phone a lookup stands unless the question says the thing is theirs", arguments: [
+        ("What torque do the hub nuts on the trailer axle take?", true),
+        ("What torque do the hub nuts on my trailer axle take?", false),
+        ("What torque do the hub nuts on our trailer axle take?", false),
+    ])
+    func phoneLookupNeedsTheirWord(question: String, looksUp: Bool) async throws {
+        let store = try KnowledgeStore()
+        try await DocumentIngester(store: store, embedder: HashingEmbeddingService()).ingest(
+            title: "Trailer Service Manual",
+            pages: [DocumentPage(
+                pageNumber: 1,
+                text: "4 Hubs\nThe hub nuts on the trailer axle take 145 Nm of torque, tightened in a star pattern."
+            )]
+        )
+        let calls = Calls(), kept = Calls()
+        _ = try await run(
+            Scripted(["An answer."]), tools: [Recording(name: "lookup_fact", output: "Typically 120-140 lb-ft.", calls: calls)],
+            pick: ToolPick(tool: "lookup_fact", query: "hub nut torque"), question: question, store: store, kept: kept
+        )
+        #expect(kept.log.withLock { $0 } == ["Trailer Service Manual"], "the premise: the manual was kept")
+        #expect(calls.log.withLock { $0 }.isEmpty != looksUp)
+    }
+
     /// #711: an imported chat shares the document lane, but it is another assistant's old answer,
     /// not the user's reference — a chat history covers world-fact topics broadly, so counting it
     /// would quietly turn ordinary lookups into plain turns after an import.
@@ -1100,7 +1147,7 @@ struct DispatchTurnTests {
     func lookupOverAnImportedConversationStands() async throws {
         let question = "What torque do the hub nuts on the trailer axle take?"
         let store = try KnowledgeStore()
-        try await DocumentIngester(store: store, embedder: HashingEmbeddingService()).ingest(
+        try await DocumentIngester(store: store, embedder: MacSpace()).ingest(
             title: "Trailer chat",
             pages: [DocumentPage(
                 pageNumber: 1,
@@ -1113,7 +1160,7 @@ struct DispatchTurnTests {
         let provider = Scripted(["About 120–140 lb-ft."])
         _ = try await run(
             provider, tools: [Recording(name: "lookup_fact", output: "Typically 120–140 lb-ft.", calls: calls)],
-            pick: ToolPick(tool: "lookup_fact", query: "hub nut torque"), question: question, store: store
+            pick: ToolPick(tool: "lookup_fact", query: "hub nut torque"), question: question, store: store, embedder: MacSpace()
         )
         #expect(calls.log.withLock { $0 }.count == 1, "the lookup ran")
         #expect(provider.prompts.first?.contains("WHAT lookup_fact RETURNED JUST NOW") == true)
@@ -2127,7 +2174,9 @@ struct DocumentStaysHomeTurnTests {
         // The chunk holds the question's own words, so retrieval keeps it: the search runs in spite of that.
         let kept = Calls()
         #expect(try await turn(question, extra: question, kept: kept).calls == ["web_search"], Comment(rawValue: question))
-        #expect(kept.log.withLock { $0 } == ["Apartment lease"], "the premise: \(question)")
+        // Except the weather: the phone's document search finds nothing for a live-data question.
+        let expected = question.contains("weather") ? [] : ["Apartment lease"]
+        #expect(kept.log.withLock { $0 } == expected, "the premise: \(question)")
     }
 
     @Test("with no document kept, or the calendar asked for too, the pick runs as before")
@@ -2153,7 +2202,9 @@ struct DocumentStaysHomeTurnTests {
     func someoneElsesReport(question: String) async throws {
         let kept = Calls()
         #expect(try await turn(question, extra: question, kept: kept).calls == ["web_search"], Comment(rawValue: question))
-        #expect(kept.log.withLock { $0 } == ["Apartment lease"], "the premise: \(question)")
+        // Except the weather: the phone's document search finds nothing for a live-data question.
+        let expected = question.contains("weather") ? [] : ["Apartment lease"]
+        #expect(kept.log.withLock { $0 } == expected, "the premise: \(question)")
     }
 
     private static let both = "What does my lease say about pets, and is that legal in Ireland?"
@@ -2205,5 +2256,107 @@ struct DocumentStaysHomeTurnTests {
         #expect(home.prompts.first?.contains("web_search: ") == false)
         let away = try await turn("when is the next total solar eclipse?", pick: nil)
         #expect(away.prompts.first?.contains("web_search: ") == true)
+    }
+}
+
+/// What is listed under an answer is what the answer was written from (2026-12-31).
+@MainActor
+struct WebAnswerSourcesTurnTests {
+    private static let lease = "9 Pets\nThe lease says pets need the landlord's written consent."
+
+    /// The titles listed under the answer in the chat, and in the headless (MCP) answer's text.
+    private func turn(
+        _ question: String, pick: String = "web_search", output: String = "1. Renting law - https://rent.example/pets",
+        answers: [String] = ["An answer [Apartment lease]."], extra: [(String, String)] = []
+    ) async throws -> (kept: [String], listed: [String], headless: String) {
+        let store = try KnowledgeStore()
+        for (title, text) in [("Apartment lease", Self.lease)] + extra {
+            try await DocumentIngester(store: store, embedder: HashingEmbeddingService()).ingest(
+                title: title, pages: [DocumentPage(pageNumber: 1, text: text)]
+            )
+        }
+        func responder() -> AgentRAGResponder {
+            let route = PlainTurnRoute(
+                decide: { _ in .init(verdict: .tools, probability: 0.9) }, instructions: nil,
+                pick: { @Sendable _, _, _ in ToolPick(tool: pick, query: "pets landlord") }
+            )
+            return AgentRAGResponder(
+                store: store, embedder: HashingEmbeddingService(), provider: Scripted(answers + answers),
+                toolsProvider: { [Recording(name: "web_search", output: output, calls: Calls())] },
+                plainRouteProvider: { route }
+            )
+        }
+        let session = ChatSession(responder: responder())
+        await session.send(question)
+        let headless = try await HeadlessAsk.answer(question, using: responder())
+        let (kept, stream) = try await responder().answerStreaming(question)
+        for await _ in stream {}
+        return (kept.map(\.itemTitle), session.messages.last?.sources.map(\.itemTitle) ?? [], headless)
+    }
+
+    @Test("a web answer does not list a document it never read")
+    func webAnswer() async throws {
+        let result = try await turn("can a landlord refuse pets?")
+        #expect(result.listed.isEmpty)
+        #expect(!result.headless.contains("Sources:"))
+    }
+
+    @Test("nor does the line that says the search brought nothing back")
+    func searchMiss() async throws {
+        let result = try await turn("can a landlord refuse pets?", output: "Error: web search failed: offline.")
+        #expect(result.listed.isEmpty)
+    }
+
+    /// The answer retried from the tool's result reads that result, not the kept passages.
+    @Test("nor does an answer written on the second try from the web result")
+    func retried() async throws {
+        let result = try await turn("can a landlord refuse pets?", answers: ["", "An answer."])
+        #expect(result.listed.isEmpty)
+    }
+
+    @Test("a turn answered from the document still lists it")
+    func documentAnswer() async throws {
+        let result = try await turn("can a landlord refuse pets?", pick: ToolPick.noTool)
+        #expect(result.listed == ["Apartment lease"])
+        #expect(result.headless.contains("Sources:"))
+    }
+
+    @Test("asked for the document and the web, only the document that was read is listed")
+    func both() async throws {
+        let result = try await turn(
+            "What does my lease say about pets? Search the web too.",
+            extra: [("Pet shop flyer", "Search the web for pets too.")]
+        )
+        #expect(result.kept.sorted() == ["Apartment lease", "Pet shop flyer"], "the premise: both were kept")
+        #expect(result.listed == ["Apartment lease"])
+    }
+
+    @Test("an agent turn with the web carries no passage the question did not name", arguments: [true, false])
+    func agentBesideTheWeb(web: Bool) async throws {
+        let store = try KnowledgeStore()
+        try await DocumentIngester(store: store, embedder: HashingEmbeddingService()).ingest(
+            title: "Trailer Service Manual",
+            pages: [DocumentPage(pageNumber: 1, text: "The hub nuts on the trailer axle take 145 Nm of torque.")]
+        )
+        let provider = Scripted(["CONCLUSION: An answer."])
+        let responder = AgentRAGResponder(
+            store: store, embedder: HashingEmbeddingService(), provider: provider,
+            toolsProvider: {
+                [Recording(name: web ? "web_search" : "search_knowledge", output: "Nothing.", calls: Calls())]
+            }
+        )
+        let session = ChatSession(responder: responder)
+        await session.send("what torque do the hub nuts take")
+        let prompt = try #require(provider.prompts.first)
+        #expect(prompt.contains("145 Nm") != web)
+        #expect(session.messages.last?.sources.isEmpty == web)
+    }
+
+    @Test("a message with an attached file is searched by what was typed")
+    func attachedFile() async throws {
+        let filler = (0 ..< 80).map { "filler\($0)" }.joined(separator: " ")
+        let attached = FileAttachment(filename: "notes.txt", extractedText: filler).contextBlock
+        let result = try await turn(attached + "\n\nwhat do pets need under the lease", pick: ToolPick.noTool)
+        #expect(result.kept == ["Apartment lease"])
     }
 }

@@ -7,6 +7,8 @@
 //  sliding-window split with word-boundary overlap, and the maxChunks guard.
 //
 //  Signed: Kev + claude-opus-4-8, 2026-06-06, Confidence 0.9, Prior: Unknown
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 (2) — question and product-name headings stay headings. Confidence 0.85.
+//
 
 import Foundation
 @testable import M1K3Knowledge
@@ -75,6 +77,30 @@ struct DocumentChunkerTests {
         // The fix must not lose legitimate single-level procedure headings.
         #expect(DocumentChunker.parseHeading("3 Cleaning Procedure") == "3 Cleaning Procedure")
         #expect(DocumentChunker.parseHeading("4.1.2 Cleaning") == "4.1.2 Cleaning")
+    }
+
+    @Test("a quantity or a sentence that starts with a number is not a heading")
+    func quantityLinesAreNotHeadings() {
+        #expect(DocumentChunker.parseHeading("500 g strong white flour, 375 g water, 10 g salt.") == nil)
+        #expect(DocumentChunker.parseHeading("2 eggs, beaten") == nil)
+        #expect(DocumentChunker.parseHeading("14 March is the day we meet.") == nil)
+        #expect(DocumentChunker.parseHeading("3 Cleaning Procedure") == "3 Cleaning Procedure")
+        // A dotted number is a section number whatever follows it.
+        #expect(DocumentChunker.parseHeading("3.2 pH monitoring") == "3.2 pH monitoring")
+    }
+
+    @Test("a question, or a product name that starts small, is still a heading")
+    func questionAndProductHeadings() {
+        #expect(DocumentChunker.parseHeading("3 Why does it beep?") == "3 Why does it beep?")
+        #expect(DocumentChunker.parseHeading("3 iPhone setup") == "3 iPhone setup")
+    }
+
+    @Test("an ingredient line stays in the body, where it is embedded")
+    func ingredientLineStaysInTheBody() {
+        let chunks = DocumentChunker.chunk(pages: [
+            page(1, "Weekend loaf\n500 g strong white flour, 375 g water, 10 g salt.\nMix and leave overnight."),
+        ])
+        #expect(chunks.contains { $0.content.contains("10 g salt") })
     }
 
     @Test("a numbered math body line stays in the body, not a heading, end to end")
