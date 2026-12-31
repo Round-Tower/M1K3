@@ -5,6 +5,8 @@ __pycache__/
 
 # C extensions
 *.so
+# M1K3's ears for Android, committed as built (app/docs/adr/0016)
+!app/composeApp/src/androidMain/jniLibs/*/libm1k3ear.so
 
 # Distribution / packaging
 .Python

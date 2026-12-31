@@ -16,6 +16,9 @@ package app.m1k3.ai.domain.recorder
  * text explanations". Every notice is one short line now, the round buttons have one-word labels
  * (with a fuller line for a screen reader), and [ABOUT] is shorter and lives at the foot of the
  * list of recordings, off the stage. Confidence 0.7.
+ *
+ * Review: Kev + claude-opus-5-6, 2026-12-31 — M1K3's ears (ADR 0016) or Big does the writing, so [ABOUT] no longer says
+ * which, and [NEEDS_EARS] names the ears first where they know the phone's language: they are the smaller thing to get.
  */
 object RecorderCopy {
     const val TITLE = "Recorder"
@@ -40,17 +43,22 @@ object RecorderCopy {
     const val EMPTY_DETAIL = "Press Record and say it."
 
     const val ABOUT =
-        "Recordings and what M1K3 writes down stay on this phone. Big does the writing and may get words " +
+        "Recordings and what M1K3 writes down stay on this phone. M1K3 may get words " +
             "wrong, so the sound is kept. The words are filed in your documents. Record other people only " +
             "when they know and agree."
 
     const val RECORDING = "Recording"
     const val KEEP_OPEN = "Keep this open while M1K3 writes."
 
+    /** The same moment with M1K3's ears, which carry on out of sight. */
+    const val FREE_TO_GO = "You can leave. M1K3 keeps writing."
+    const val WRITING_SAYS = "M1K3 is writing it down"
+
     /** Under the time while recording, when the phone could not show the recording's card. */
     const val NO_CARD = "Notifications are off, so this stops if you leave."
     const val TOO_SHORT = "That was too short to keep."
     const val NEEDS_LISTENER = "Kept. This brain cannot listen: switch to Big to write it down."
+    const val NEEDS_EARS = "Kept. To write it down, get M1K3's ears from the list, or switch to Big."
     const val STOPPED = "Kept. Paused part of the way: it carries on when you are back."
     const val FAILED = "Kept, but not written down. Try Write it down again."
     const val NO_SPEECH = "Kept. Nothing was said in it."

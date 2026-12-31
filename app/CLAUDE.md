@@ -19,6 +19,9 @@ The applicationId is `app.m1k3`; the namespace and Kotlin package are `app.m1k3.
 # The R8 build for a phone (release, debug-signed, arm64 only; docs/adr/0010)
 ./gradlew :composeApp:assembleOptimized -Pm1k3.abis=arm64-v8a
 
+# Beside the Play build on Kev's phone (the store's signature refuses a local build over it): its own id, its own data
+./gradlew :composeApp:assembleOptimized -Pm1k3.abis=arm64-v8a -Pm1k3.idSuffix=.try
+
 # A build on Play's internal testing track is one command, from any branch (docs/PLAY.md).
 # It tags HEAD, pushes, watches the run and reads the LANDED line. Without --yes it only says what would go.
 ../tools/play/ship.py build --yes
@@ -113,7 +116,8 @@ minSdk 27 (Android 8.1), targetSdk 36. The store bundle is arm64-v8a only.
 ## AI Models
 - **Mini M1K3** — Qwen3.5 0.8B; on a phone where Gemini Nano (ML Kit / AICore) is ALREADY on the device, Mini answers with that instead (`SystemBrain.kt`). M1K3 never starts Nano's download. Suggested under 4 GB.
 - **Lil M1K3** — Qwen3.5 2B. Suggested at 4 to 7 GB.
-- **Big M1K3** — Gemma 4 E2B. Suggested at 8 GB and up. The only brain that sees, hears, writes down recordings and carries memories.
+- **Big M1K3** — Gemma 4 E2B. Suggested at 8 GB and up. The only brain that sees, hears and carries memories (and writes down recordings where the ears are not here).
+- **M1K3's ears** (tinyasr, 34 MB, asked for in Settings > Voice or the recorder; ADR 0016) write recordings down with any brain, and hear voice mode and dictation in the phone's first language if it is English, Spanish, Italian or Portuguese. Without them: Big for recordings, the phone's `SpeechRecognizer` for voice. Its library is committed: after touching `third_party/tinyasr` or `tools/ear/m1k3_ear.c` run `tools/ear/build.sh` (needs rustup's Android targets) or `EarLibraryTest` fails.
 - RAM is total memory rounded DOWN to whole GiB, and it only sets the suggestion: every brain is offered on every phone.
 - **Engines:** `Ma` (our own JNI bridge to llama.cpp; GGUF Q4_K_M, GBNF grammar-constrained native tool calling) serves all three. Big also runs on LiteRT-LM, CPU or GPU, and **a new Big is LiteRT · CPU** (Kev, 2026-12-10; `BigEngineChoice.kt`, ADR 0008). See `M1K3Tier.kt`.
 - **Qwen3.5 GGUFs come from unsloth, not bartowski:** bartowski's carry an MTP head mainline llama.cpp refuses (`HttpModelDownloadManager.kt`).
@@ -192,7 +196,7 @@ class PageReader(...) : PageFetcher {
 
 ## Privacy
 - **Your device is the cloud.** The brains run on the phone.
-- **What uses the network** (read from the code, 2026-12-11; `PageReader` added 2026-12-15): `HttpModelDownloadManager` (Hugging Face: the picked brain, Big's projector, Kokoro, and EmbeddingGemma, each only after a yes); `WebSearchExecutor` (DuckDuckGo, **ON by default**, one switch off), the private WebView a tapped source or a tapped link in a chat opens in, and `PageReader` (one GET of a web answer's first source, only on a tap of "Read <site>", under the same switch); `AddressLookup` (Android's Geocoder, on a tap); mDNS on the LAN with Home's Network sense on; Android's `SpeechRecognizer` where the phone has no on-device recogniser; ML Kit's own anonymous usage and crash counts to Google where Gemini Nano is Mini. See `docs/adr/0006-user-initiated-network.md`.
+- **What uses the network** (read from the code, 2026-12-11; `PageReader` added 2026-12-15): `HttpModelDownloadManager` (Hugging Face: the picked brain, Big's projector, Kokoro, the ears, and EmbeddingGemma, each only after a yes); `WebSearchExecutor` (DuckDuckGo, **ON by default**, one switch off), the private WebView a tapped source or a tapped link in a chat opens in, and `PageReader` (one GET of a web answer's first source, only on a tap of "Read <site>", under the same switch); `AddressLookup` (Android's Geocoder, on a tap); mDNS on the LAN with Home's Network sense on; Android's `SpeechRecognizer` where the phone has no on-device recogniser and M1K3's ears are not here; ML Kit's own anonymous usage and crash counts to Google where Gemini Nano is Mini. See `docs/adr/0006-user-initiated-network.md`.
 - **Every download is accepted first** (Kev, 2026-12-11: "downloads should be handled via the user accepting them, with a nice animation for each required"). `HttpModelDownloadManager` refuses a file with no yes on record (`DownloadConsent`, `DownloadGate`; `DownloadNeedsAYesTest`). A yes is written only by a control that names the size and the host (onboarding's pick, the brain ask `BrainFetchAsk`, the notes card and row, the voice row, the Look panel's button). It lasts until the file lands, the fetch stops or it is cancelled, it is left out of backups, and it is never a standing permission: a touch on a brain always asks (`askThenFetch`), whatever is on record. Loading an engine never fetches. A new download needs its own ask and its `DownloadArrival` picture.
 - **Never write "nothing leaves the phone", "user-initiated only" or "no data collected"** in copy, docs or a listing: the list above is why. The Play listing's words (`store/play/listing/en-US.md`) are the checked wording.
 - **No analytics, telemetry, or crash reporting of our own.** `ManifestPrivacyTest` (instrumented, so device-only) checks the known SDK class names; it cannot catch a new network caller.

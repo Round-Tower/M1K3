@@ -48,7 +48,15 @@ import app.m1k3.ai.assistant.platform.DeviceInfoProvider
 import app.m1k3.ai.assistant.platform.DeviceInfoProviderInterface
 import app.m1k3.ai.assistant.platform.PreferencesStore
 import app.m1k3.ai.assistant.platform.PreferencesStoreInterface
+import app.m1k3.ai.assistant.ear.Ear
+import app.m1k3.ai.assistant.ear.EarListener
+import app.m1k3.ai.assistant.ear.EarStore
+import app.m1k3.ai.assistant.ear.EitherListener
 import app.m1k3.ai.assistant.recorder.BrainListener
+import app.m1k3.ai.assistant.ui.phoneLanguages
+import app.m1k3.ai.domain.ear.EarCopy
+import app.m1k3.ai.domain.ear.EarPack
+import app.m1k3.ai.domain.recorder.RecorderCopy
 import app.m1k3.ai.assistant.recorder.FileRecordingShelf
 import app.m1k3.ai.assistant.recorder.LibraryTranscripts
 import app.m1k3.ai.assistant.recorder.MicCapture
@@ -400,6 +408,17 @@ actual val platformModule =
         /** The engine that is loaded now: never a singleton of its own, which a switch would leave behind. */
         factory<BaseLlmEngine> { get<LiveBrain>().engine }
 
+        // ===== M1K3's ears (ADR 0016) =====
+        single {
+            val downloads = get<ModelDownloadManager>() as HttpModelDownloadManager
+            EarStore(
+                modelsDir = java.io.File(get<Context>().filesDir, "models").also { it.mkdirs() },
+                download = { file -> downloads.download(EarStore.downloadId(file), EarCopy.TITLE, file.url, file.localName, sha256 = file.sha256) },
+                consent = PhoneDownloadConsent.of(get<Context>()),
+            ).also { store -> store.onRemove = { get<Ear>().release() } }
+        }
+        single { Ear(files = { get<EarStore>().files() }, scratch = java.io.File(get<Context>().noBackupFilesDir, "ears")) }
+
         // ===== The recorder (Kev, 2026-12-09) =====
         // Its files live where the phone's backup never reaches: a recording stays on this phone.
         single {
@@ -435,7 +454,8 @@ actual val platformModule =
                                 clock = { System.currentTimeMillis() },
                             ),
                     ),
-                listener = BrainListener(get<LiveBrain>()),
+                // M1K3's ears where they are on the phone, whichever brain is in; else a brain that can listen.
+                listener = EitherListener(EarListener(get<Ear>(), get<EarStore>().let { store -> { if (store.isInstalled) EarPack.languageFor(phoneLanguages(get<Context>())) else null } }), BrainListener(get<LiveBrain>()), neither = { if (EarPack.languageFor(phoneLanguages(get<Context>())) == null) RecorderCopy.NEEDS_LISTENER else RecorderCopy.NEEDS_EARS }),
                 whenText = { moment ->
                     whenFormat.format(java.time.Instant.ofEpochMilli(moment).atZone(java.time.ZoneId.systemDefault()))
                 },
@@ -821,6 +841,9 @@ actual val platformModule =
                 // M1K3's own voice, offered during setup and fetched only when asked for.
                 voiceState = get<KokoroVoiceStore>().state,
                 installVoice = { get<KokoroVoiceStore>().install() },
+                earsState = get<EarStore>().state,
+                installEars = { get<EarStore>().install() },
+                offerEars = EarPack.languageFor(phoneLanguages(get<Context>())) != null,
                 // What Big fetches depends on what is already here (BigEngineChoice.setUp).
                 isModelOnPhone = { model -> get<ModelDownloadManager>().isModelAvailable(model.id) },
                 // The pick of a brain is the yes to its download: the card names the size.

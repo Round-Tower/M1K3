@@ -19,6 +19,7 @@ import kotlin.test.assertTrue
  * the system has. These pin both halves, and that no other way in listens at once.
  * Confidence: 0.8 for the manifest as written. That a non-system start is refused was seen on
  * the emulator ("Permission Denial ... requires android.permission.BIND_VOICE_INTERACTION").
+ * Review: Kev + claude-opus-5-6, 2026-12-31 — the recorder's service is a short one too, for writing with no microphone.
  */
 class MicrophoneEntriesTest {
     private val android = "http://schemas.android.com/apk/res/android"
@@ -81,7 +82,8 @@ class MicrophoneEntriesTest {
                 .map { found.item(it) as Element }
                 .single { it.className() == "app.m1k3.ai.assistant.recorder.RecorderService" }
         assertEquals("false", service.attr("exported"))
-        assertEquals("microphone", service.attr("foregroundServiceType"))
+        // The short service is for writing down with no microphone in it (ADR 0016).
+        assertEquals("microphone|shortService", service.attr("foregroundServiceType"))
         assertEquals(0, service.getElementsByTagName("intent-filter").length)
     }
 

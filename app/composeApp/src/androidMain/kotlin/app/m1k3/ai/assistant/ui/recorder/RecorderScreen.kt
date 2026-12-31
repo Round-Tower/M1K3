@@ -94,6 +94,7 @@ import app.m1k3.ai.domain.recorder.Waveform
 import app.m1k3.ai.domain.sound.Touch
 import app.m1k3.ai.domain.voice.VoiceControls
 import kotlinx.coroutines.delay
+import app.m1k3.ai.assistant.ui.EarsOffer
 import org.koin.compose.koinInject
 
 /**
@@ -106,10 +107,10 @@ import org.koin.compose.koinInject
  * was written and plays it (the stage then shows that recording, and a bright column crosses the
  * picture), writes it down if that is still owed, or deletes it.
  *
- * It writes down only while this screen is in front. A recording carries on when M1K3 goes out
+ * A brain writes down only while this screen is in front; M1K3's ears carry on without it (ADR 0016). A recording carries on when M1K3 goes out
  * of sight (Home, another app, the screen off), under a card on the phone that has Stop
  * ([RecorderService]); closing the recorder inside M1K3 (Leave, Back) stops it and keeps it.
- * Either way the writing pauses where it had got to. A turn of the phone is not leaving.
+ * Either way a brain's writing pauses where it had got to. A turn of the phone is not leaving.
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-09
  * Prior: none (new file).
@@ -133,6 +134,7 @@ import org.koin.compose.koinInject
  * is what I meant"). From the pre-push read: which kind of leaving it is comes from [Leaving],
  * Record asks for notifications along with the microphone, and the stage says so when the card
  * cannot be shown. Confidence 0.5: walked on the emulator.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — it says "you can leave" only while the card is up.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -206,6 +208,11 @@ fun RecorderScreen(
     // from anywhere else). It is what lets the recording carry on when M1K3 goes out of sight.
     LaunchedEffect(state.recording) {
         if (state.recording) RecorderService.start(context.applicationContext)
+    }
+    // The same card for ears writing down an older recording, or one that was waiting: it is what makes "you can leave" true.
+    val writesUnseen = state.transcribing != null && !state.keepOpen
+    LaunchedEffect(writesUnseen) {
+        if (writesUnseen && !RecorderService.hold.holds) RecorderService.start(context.applicationContext)
     }
 
     // The screen stays awake while there is work on it: a sleeping screen would be "leaving".
@@ -312,7 +319,7 @@ fun RecorderScreen(
         hint =
             when {
                 state.recording -> RecorderCopy.NO_CARD.takeIf { !cardAllowed }
-                state.transcribing != null -> RecorderCopy.KEEP_OPEN
+                state.transcribing != null -> if (state.keepOpen || !RecorderService.hold.holds) RecorderCopy.KEEP_OPEN else RecorderCopy.FREE_TO_GO
                 else -> shown?.title
             },
         main =
@@ -513,7 +520,7 @@ private fun Stage(
                             MainButton.RECORD -> RecorderCopy.RECORD_SAYS
                             MainButton.STOP -> RecorderCopy.STOP_SAYS
                             MainButton.STOP_PLAYING -> RecorderCopy.STOP_PLAYING_SAYS
-                            MainButton.WRITING -> RecorderCopy.KEEP_OPEN
+                            MainButton.WRITING -> RecorderCopy.WRITING_SAYS
                         },
                     enabled = main != MainButton.WRITING,
                     // Red while the microphone is live, as voice mode's is.
@@ -591,6 +598,7 @@ private fun Recordings(
                     }
                 }
         }
+        item(key = "ears") { EarsOffer(Modifier.padding(top = MaSpacing.base)) }
         item(key = "about") {
             Text(
                 text = RecorderCopy.ABOUT,

@@ -58,7 +58,7 @@ import app.m1k3.ai.assistant.navigation.Screen
 import app.m1k3.ai.assistant.passages.NotesSearchStore
 import app.m1k3.ai.assistant.sound.MannerlySpeaker
 import app.m1k3.ai.assistant.sound.SpeakingState
-import app.m1k3.ai.assistant.stt.AndroidSttEngine
+import app.m1k3.ai.assistant.ui.rememberSpeechEngine
 import app.m1k3.ai.assistant.ui.ArtifactSheet
 import app.m1k3.ai.assistant.ui.BrainFetchAsk
 import app.m1k3.ai.assistant.ui.ChatScreen
@@ -589,7 +589,7 @@ private fun MaAppContent() {
                     val context = LocalContext.current
                     val speaker = koinInject<Speaker>()
                     val scope = rememberCoroutineScope()
-                    val sttEngine = remember { AndroidSttEngine(context) }
+                    val sttEngine = rememberSpeechEngine()
                     val controller =
                         remember {
                             VoiceLoopController(

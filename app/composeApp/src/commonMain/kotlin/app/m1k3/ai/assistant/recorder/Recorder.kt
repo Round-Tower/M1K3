@@ -113,10 +113,23 @@ interface Listener {
     fun canListen(): Boolean
 
     /**
+     * Whether it can be believed with the recorder out of sight: nothing on another screen can cut its work short, as
+     * the chat's Stop and a brain switch do a brain's.
+     */
+    fun worksUnseen(): Boolean = false
+
+    /** What the person is told when it cannot. */
+    fun cannotSays(): String = RecorderCopy.NEEDS_LISTENER
+
+    /**
      * What is said in [wav]. A null success means the brain was changed while it listened, so
      * what came back may be cut short and is thrown away.
      */
-    suspend fun transcribe(wav: ByteArray): Result<String?>
+    suspend fun transcribe(
+        wav: ByteArray,
+        /** Whether the person is at the recorder, asked at the moment it matters: they can leave during the work. */
+        watched: () -> Boolean = { true },
+    ): Result<String?>
 }
 
 data class RecordingRow(
@@ -130,11 +143,15 @@ data class RecordingRow(
 data class RecorderUiState(
     val loaded: Boolean = false,
     val recording: Boolean = false,
+    /** A recording has just ended and is being put away: what happens to it next is not yet decided. */
+    val settling: Boolean = false,
     val elapsedMs: Long = 0,
     /** Every level heard in the recording under way. */
     val levels: List<Float> = emptyList(),
     /** The recording being written down, and how far it has got. */
     val transcribing: Long? = null,
+    /** Whether that needs the recorder kept open. */
+    val keepOpen: Boolean = false,
     val done: Int = 0,
     val of: Int = 0,
     val rows: List<RecordingRow> = emptyList(),
@@ -149,7 +166,8 @@ data class RecorderUiState(
  * What it will not do, each from the design's challenge on 2026-12-09:
  * - It never loads or switches a brain. It asks the app's brain as it is, and a brain that is not
  *   loaded or cannot listen leaves the recording kept and unwritten.
- * - It writes down only while its screen is in front ([arrived], [left]). Leaving stops the
+ * - A brain writes down only while its screen is in front ([arrived], [left]); M1K3's ears carry on
+ *   out of sight ([Listener.worksUnseen], ADR 0016). With a brain, leaving stops the
  *   window under way and throws that window away; the windows already finished are on the shelf,
  *   and "Write it down" carries on from them. A recording that ends with nobody at the screen is
  *   kept, and written down when they are back.
@@ -188,6 +206,15 @@ data class RecorderUiState(
  * leaving does not lose it, and a write asked for with nobody there reads nothing.
  * Confidence 0.6: tested against fakes; the card and the microphone behind it are Android's,
  * and are tried on the emulator only.
+ *
+ * Review: Kev + claude-opus-5-6, 2026-12-31 — what is said when nothing can listen is the listener's ([Listener.cannotSays]),
+ * since there may be ears to get (ADR 0016). Confidence unchanged.
+ *
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (later) — M1K3's ears write down out of sight ([Listener.worksUnseen]; Kev: "let's do
+ * those follow ups"). A brain still waits for the person, because its answer can be cut short from another screen. Confidence
+ * 0.7: tested against fakes; the screen-off half is Android's (RecorderService).
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — the listener is told whether the person is watching at the moment
+ * it matters; an ask that fails after they came back is asked again; a piece thrown away unseen is owed. Confidence 0.75.
  */
 class Recorder(
     private val microphone: Microphone,
@@ -214,9 +241,10 @@ class Recorder(
     @Volatile
     private var stopWanted = false
 
-    /** Whether the recorder's screen is in front: the only time anything is written down. */
+    /** Whether the recorder's screen is in front: the only time a brain writes anything down ([mayWrite]). */
     @Volatile
     private var present = false
+    private var departures = 0
 
     /**
      * A recording still to be written down when the person is back, and the notice it ended
@@ -286,8 +314,9 @@ class Recorder(
                     } catch (_: Exception) {
                         Take.Unsaved
                     } finally {
-                        _state.update { it.copy(recording = false) }
+                        _state.update { it.copy(recording = false, settling = true) }
                     }
+                try {
                 when (take) {
                     Take.Refused -> say(RecorderCopy.MIC_BUSY)
                     Take.TooShort -> say(RecorderCopy.TOO_SHORT)
@@ -307,7 +336,7 @@ class Recorder(
                         val stoppedItself = if (take.full) RecorderCopy.FULL else null
                         // Written down only with the person there (ADR 0013, decision 6): a recording that
                         // ended because they left waits for them.
-                        if (present) {
+                        if (mayWrite()) {
                             startWriting(take.startedAt, saying = stoppedItself)
                         } else {
                             owed = take.startedAt to stoppedItself
@@ -315,8 +344,14 @@ class Recorder(
                         }
                     }
                 }
+                } finally {
+                    _state.update { it.copy(settling = false) }
+                }
             }
     }
+
+    /** With the person there, always; out of sight, only by a listener that can be believed then. */
+    private fun mayWrite(): Boolean = present || (listener.canListen() && listener.worksUnseen())
 
     /** Stops the recording under way, and keeps it. */
     fun stop() {
@@ -333,11 +368,11 @@ class Recorder(
     ) {
         if (writingJob?.isActive == true || _state.value.recording) return
         // Asked for with nobody at the screen: nothing is read and nothing is heard.
-        if (!present) return say(RecorderCopy.STOPPED)
+        if (!mayWrite()) return say(RecorderCopy.STOPPED)
         if (owed?.first == startedAt) owed = null
-        if (!listener.canListen()) return say(listOfNotNull(saying, RecorderCopy.NEEDS_LISTENER).joinToString(" "))
+        if (!listener.canListen()) return say(listOfNotNull(saying, listener.cannotSays()).joinToString(" "))
         // Said before the sound is read: the screen must not offer Delete or Record in the gap.
-        _state.update { it.copy(transcribing = startedAt, done = 0, of = 0, notice = saying) }
+        _state.update { it.copy(transcribing = startedAt, keepOpen = !listener.worksUnseen(), done = 0, of = 0, notice = saying) }
         lateinit var job: Job
         job =
             scope.launch(start = CoroutineStart.LAZY) {
@@ -365,15 +400,17 @@ class Recorder(
         val pieces = onShelf { shelf.pieces(startedAt) }.take(spans.size).toMutableList()
         _state.update { it.copy(done = pieces.size, of = spans.size) }
         for (index in pieces.size until spans.size) {
-            if (!present) return say(RecorderCopy.STOPPED)
+            if (!mayWrite()) return waitForThem(startedAt)
             val window = samples.copyOfRange(spans[index].from, spans[index].until)
             val piece =
                 if (Loudness.tooQuiet(window)) {
                     ""
                 } else {
-                    val heard = listener.transcribe(Wav.pcm16(window, RecordingFiles.SAMPLE_RATE))
-                    if (heard.isFailure) return say(RecorderCopy.FAILED)
-                    Transcripts.clean(heard.getOrNull() ?: return say(RecorderCopy.STOPPED))
+                    val wav = Wav.pcm16(window, RecordingFiles.SAMPLE_RATE)
+                    _state.update { it.copy(keepOpen = !listener.worksUnseen()) }
+                    val heard = hear(wav)
+                    if (heard.isFailure) return if (present) say(RecorderCopy.FAILED) else waitForThem(startedAt)
+                    Transcripts.clean(heard.getOrNull() ?: return if (present) say(RecorderCopy.STOPPED) else waitForThem(startedAt))
                 }
             onShelf { shelf.keepPiece(startedAt, piece) }
             pieces += piece
@@ -392,14 +429,28 @@ class Recorder(
     }
 
     /**
+     * One window. An ask that failed while they were away had no brain to fall back on; if they are here again by the
+     * time it fails, it is asked again as it would have been had they stayed.
+     */
+    private suspend fun hear(wav: ByteArray): Result<String?> {
+        while (true) {
+            val here = present
+            val leavings = departures
+            val heard = listener.transcribe(wav) { present }
+            val wasAway = !here || departures != leavings
+            if (heard.isSuccess || !present || !wasAway) return heard
+        }
+    }
+
+    /**
      * The recorder has gone out of sight (Home, another app, the screen off). A recording under
      * way carries on if the phone is keeping the microphone open for it ([keptGoing]: the card is
-     * up, with its Stop); otherwise it stops and is kept. Either way a window being written down
-     * is abandoned (the finished ones are on the shelf), and nothing is written down until the
-     * person is back.
+     * up, with its Stop); otherwise it stops and is kept. Either way a window a brain is writing down
+     * is abandoned (the finished ones are on the shelf) until the person is back; M1K3's ears carry on.
      */
     fun left() {
         present = false
+        departures++
         if (!keptGoing()) stopWanted = true
         pauseWriting()
     }
@@ -410,6 +461,7 @@ class Recorder(
      */
     fun closed() {
         present = false
+        departures++
         stopWanted = true
         pauseWriting()
     }
@@ -419,8 +471,15 @@ class Recorder(
         if (!present) stopWanted = true
     }
 
+    /** Writing that cannot go on out of sight carries on, from the windows already done, when they are back. */
+    private fun waitForThem(startedAt: Long) {
+        owed = startedAt to null
+        say(RecorderCopy.STOPPED)
+    }
+
     /** Writing cut short by leaving is owed: it carries on, from the windows already done, when they are back. */
     private fun pauseWriting() {
+        if (mayWrite()) return
         if (writingJob?.isActive == true) {
             _state.value.transcribing?.let { owed = it to null }
             writingJob?.cancel()
