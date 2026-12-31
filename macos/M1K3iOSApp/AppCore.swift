@@ -1863,6 +1863,7 @@ final class AppCore {
         defer { if ingestingToken == token { ingestingToken = nil } }
         do {
             // The ingester reads the file itself, off the main actor: a Files or iCloud pick can stall the read.
+            try Task.checkCancellation()
             // Known by its contents, not its path: a file saved over since is read again.
             let result = try await ingester.ingest(
                 fileURL: url, title: title, sourceRef: DocumentIngester.contentRef(for: url),

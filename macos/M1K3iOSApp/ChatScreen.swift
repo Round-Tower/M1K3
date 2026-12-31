@@ -1310,6 +1310,7 @@ struct ChatScreen: View {
                             .lineLimit(1)
                         Button {
                             pendingFiles.removeAll { $0 == file }
+                            noteReadInParts()
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.caption2)
@@ -1654,15 +1655,20 @@ struct ChatScreen: View {
         }
     }
 
+    /// Whether what is attached is longer than one read. Asked again when a file comes or goes, so the line under the
+    /// chips is about the files that are there.
+    private func noteReadInParts() {
+        let text = pendingFiles.map(\.extractedText).joined(separator: "\n\n")
+        let room = ReadBudget.characters(windowTokens: core.reader.readContextTokens, question: "", text: text)
+        // No room at all is a brain that takes the file as a chat turn (Brain at Home): nothing is picked from it.
+        documentReadInParts = room > 0 && text.count > room
+    }
+
     private func stage(_ filename: String, text: String) {
         switch DocumentStaging.decide(filename: filename, text: text, attached: pendingFiles) {
         case let .attach(file):
             pendingFiles.append(file)
-            let room = ReadBudget.characters(
-                windowTokens: core.reader.readContextTokens, question: "", text: file.extractedText
-            )
-            // No room at all is a brain that takes the file as a chat turn (Brain at Home): nothing is picked from it.
-            if room > 0, pendingFiles.reduce(0, { $0 + $1.extractedText.count }) > room { documentReadInParts = true }
+            noteReadInParts()
         case .alreadyAttached:
             break
         case .tooLong:
