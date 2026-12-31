@@ -36,10 +36,22 @@ struct ShareInboxRouteTests {
         #expect(ShareInbox.route(["public.html"]) == .file("public.html"))
     }
 
-    @Test("images, PDFs and anything else the ＋ picker's file path can't read are refused, by name")
+    @Test("a PDF loads as a file, as the ＋ picker takes one (Kev's phone, 2026-12-31)")
+    func pdf() {
+        #expect(ShareInbox.route(["com.adobe.pdf"]) == .file("com.adobe.pdf"))
+        #expect(ShareInbox.route(["com.adobe.pdf", "public.file-url", "public.url"]) == .fileURL)
+        #expect(ShareInbox.route(["com.adobe.pdf", "public.url"]) == .file("com.adobe.pdf"), "the PDF, not its address")
+        #expect(ShareInbox.route(["com.adobe.pdf", "public.plain-text"]) == .file("com.adobe.pdf"))
+        #expect(ShareInbox.fileName(suggested: "Lease", typeIdentifier: "com.adobe.pdf") == "Lease.pdf")
+        for dotted in ["Invoice 2026.12", "Lease v1.2", "Dr. Byrne"] {
+            #expect(ShareInbox.fileName(suggested: dotted, typeIdentifier: "com.adobe.pdf") == dotted + ".pdf")
+        }
+        #expect(ShareInbox.fileName(suggested: "Lease.PDF", typeIdentifier: "com.adobe.pdf") == "Lease.PDF")
+    }
+
+    @Test("images and anything else the ＋ picker's file path can't read are refused, by name")
     func unsupported() {
         #expect(ShareInbox.route(["public.jpeg"]) == .unsupported)
-        #expect(ShareInbox.route(["com.adobe.pdf"]) == .unsupported)
         #expect(ShareInbox.route([]) == .unsupported)
     }
 
@@ -53,12 +65,12 @@ struct ShareInboxRouteTests {
                 "a name never climbs out of the drop")
     }
 
-    @Test("a file is accepted by its name's type: text and code yes, PDF and photos no")
+    @Test("a file is accepted by its name's type: text, code and PDFs yes, photos no")
     func acceptsByName() {
-        for name in ["notes.txt", "data.json", "page.html", "main.swift", "config.yaml"] {
+        for name in ["notes.txt", "data.json", "page.html", "main.swift", "config.yaml", "paper.pdf", "SCAN.PDF"] {
             #expect(ShareInbox.accepts(fileNamed: name), "\(name)")
         }
-        for name in ["paper.pdf", "IMG_0001.HEIC", "photo.jpg", "noextension"] {
+        for name in ["IMG_0001.HEIC", "photo.jpg", "noextension"] {
             #expect(!ShareInbox.accepts(fileNamed: name), "\(name)")
         }
     }
@@ -111,7 +123,7 @@ struct ShareInboxBodyTests {
     @Test("the extension's file types are the ＋ picker's own")
     func types() {
         #expect(ShareInbox.fileTypeIdentifiers.contains("public.json"))
-        #expect(!ShareInbox.fileTypeIdentifiers.contains("com.adobe.pdf"))
+        #expect(ShareInbox.documentTypeIdentifiers == ["com.adobe.pdf"])
         #expect(!ShareInbox.fileTypeIdentifiers.contains("public.image"))
     }
 }
@@ -277,7 +289,26 @@ struct ShareInboxDropTests {
         let writer = try ShareInbox.DropWriter(inbox: root.appending(path: "inbox"))
         #expect(throws: ShareInbox.Refusal.tooBig) { try writer.addFile(copying: big) }
         #expect(throws: ShareInbox.Refusal.notReadable) {
-            try writer.addFile(copying: file("paper.pdf", "%PDF", in: root))
+            try writer.addFile(copying: file("photo.jpg", "JFIF", in: root))
+        }
+    }
+
+    @Test("a PDF past the text cap is still taken, copied on disk; only one past its own cap is refused")
+    func documentCap() throws {
+        let root = try scratch()
+        defer { try? FileManager.default.removeItem(at: root) }
+        func sparse(_ name: String, bytes: Int) throws -> URL {
+            let url = try file(name, "%PDF", in: root)
+            let handle = try FileHandle(forWritingTo: url)
+            defer { try? handle.close() }
+            try handle.truncate(atOffset: UInt64(bytes))
+            return url
+        }
+        let writer = try ShareInbox.DropWriter(inbox: root.appending(path: "inbox"))
+        let taken = try writer.addFile(copying: sparse("scan.pdf", bytes: ShareInbox.fileByteCap + 1))
+        #expect(taken.lastPathComponent == "scan.pdf")
+        #expect(throws: ShareInbox.Refusal.tooBig) {
+            try writer.addFile(copying: sparse("huge.pdf", bytes: ShareInbox.documentByteCap + 1))
         }
     }
 

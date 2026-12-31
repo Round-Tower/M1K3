@@ -88,31 +88,31 @@
         }
       }
     },
-    "It takes text, links and text files." : {
+    "It takes text, links, PDFs and text files." : {
       "comment" : "Share card: what M1K3 can take",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "M1K3 nimmt Text, Links und Textdateien."
+            "value" : "M1K3 nimmt Text, Links, PDFs und Textdateien."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acepta texto, enlaces y archivos de texto."
+            "value" : "Acepta texto, enlaces, PDF y archivos de texto."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il accepte le texte, les liens et les fichiers texte."
+            "value" : "Il accepte le texte, les liens, les PDF et les fichiers texte."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ele aceita texto, links e arquivos de texto."
+            "value" : "Ele aceita texto, links, PDFs e arquivos de texto."
           }
         }
       }
@@ -146,8 +146,37 @@
         }
       }
     },
+    "It’s too big. M1K3 takes PDFs up to 100 MB." : {
+      "comment" : "Share card: the file is past the cap",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Datei ist zu groß. M1K3 nimmt PDFs bis 100 MB."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es demasiado grande. M1K3 acepta PDF de hasta 100 MB."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce fichier est trop gros. M1K3 accepte les PDF jusqu’à 100 Mo."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "É grande demais. O M1K3 aceita PDFs de até 100 MB."
+          }
+        }
+      }
+    },
     "M1K3 can't read this yet" : {
-      "comment" : "Share card title for images, PDFs, big files",
+      "comment" : "Share card title for images and very big files",
       "localizations" : {
         "de" : {
           "stringUnit" : {

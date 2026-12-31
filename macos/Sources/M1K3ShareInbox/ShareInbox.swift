@@ -29,6 +29,8 @@
 //  a second claim by drop name, and only `discard`, after the chat has staged a drop, deletes it (the holding folder is
 //  gone). `readText` reads shared text from disk up to the cap; `body` and `placement` cap before counting; `addFile`
 //  refuses symlinks and folders. Confidence 0.85 (pure + temp-folder tested; the hand-off is Simulator-verified).
+//  Review: Kev + claude-opus-5-6, 2026-12-31 (Kev's phone: "we've missed the direct sharing") — PDFs, as the ＋ picker
+//  takes them, under a cap of their own: they are only ever copied on disk here, never read. Confidence 0.8.
 //
 
 import Foundation
@@ -50,6 +52,8 @@ public enum ShareInbox {
     public static let textCap = 50000
     /// The biggest file the extension copies. Text this size is already far past `textCap`.
     public static let fileByteCap = 5 * 1024 * 1024
+    /// The biggest PDF the extension copies. A copy on disk costs no memory; the app reads it, page by page.
+    public static let documentByteCap = 100 * 1024 * 1024
     /// The most attachments taken from one share.
     public static let itemCap = 5
     /// A drop no one opened M1K3 to claim within this long is deleted unread.
@@ -60,6 +64,8 @@ public enum ShareInbox {
         "public.plain-text", "public.text", "public.source-code", "public.json", "public.yaml", "public.xml",
         "public.html",
     ]
+    /// What the phone's ＋ picker takes as a document, into the Library and onto the question (`DocumentStaging`).
+    public static let documentTypeIdentifiers = ["com.adobe.pdf"]
 
     // MARK: - What an attachment is
 
@@ -71,15 +77,17 @@ public enum ShareInbox {
         case link
         /// Plain text: a selection (Notes, Safari) or a .txt file. What loads decides: a string or a file.
         case textOrFile
-        /// Another readable type (JSON, HTML, code…), loaded as a file of this type.
+        /// Another readable type (JSON, HTML, code, PDF…), loaded as a file of this type.
         case file(String)
-        /// Images, PDFs and anything the ＋ picker's file path can't read.
+        /// Images and anything the ＋ picker's file path can't read.
         case unsupported
     }
 
     public static func route(_ registeredTypes: [String]) -> Route {
         let types = registeredTypes.compactMap { UTType($0) }
         if types.contains(where: { $0.conforms(to: .fileURL) }) { return .fileURL }
+        // Before a link: a PDF open in a browser can carry its address too, and the PDF is what was shared.
+        if let document = types.first(where: { $0.conforms(to: .pdf) }) { return .file(document.identifier) }
         if types.contains(where: { $0.conforms(to: .url) }) { return .link }
         if types.contains(where: { $0.conforms(to: .plainText) }) { return .textOrFile }
         if let readable = types.first(where: isReadable) { return .file(readable.identifier) }
@@ -94,18 +102,24 @@ public enum ShareInbox {
     }
 
     /// The name a file loaded by type is saved under: the sender's suggested name, given the type's extension when
-    /// it has none, and never a path (a "/" would climb out of the drop folder).
+    /// it doesn't name one ("Lease v1.2" ends in a dot and a 2, not a type), and never a path (a "/" would climb out of the drop folder).
     public static func fileName(suggested: String?, typeIdentifier: String) -> String {
         let trimmed = (suggested ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "/", with: "-")
         let base = trimmed.isEmpty ? "Shared" : trimmed
-        guard (base as NSString).pathExtension.isEmpty,
-              let ext = UTType(typeIdentifier)?.preferredFilenameExtension else { return base }
+        guard let type = UTType(typeIdentifier), let ext = type.preferredFilenameExtension else { return base }
+        let own = (base as NSString).pathExtension
+        if !own.isEmpty, UTType(filenameExtension: own).map({ $0.conforms(to: type) || isReadable($0) }) == true { return base }
         return "\(base).\(ext)"
     }
 
     private static func isReadable(_ type: UTType) -> Bool {
-        fileTypeIdentifiers.compactMap { UTType($0) }.contains { type.conforms(to: $0) }
+        (fileTypeIdentifiers + documentTypeIdentifiers).compactMap { UTType($0) }.contains { type.conforms(to: $0) }
+    }
+
+    private static func byteCap(fileNamed name: String) -> Int {
+        let type = UTType(filenameExtension: (name as NSString).pathExtension)
+        return type?.conforms(to: .pdf) == true ? documentByteCap : fileByteCap
     }
 
     // MARK: - Shaping text
@@ -192,7 +206,7 @@ public enum ShareInbox {
             try Data(text.utf8).write(to: staging.appending(path: ShareInbox.draftFileName), options: .atomic)
         }
 
-        /// Copies (never moves) a readable file under the byte cap; a second file with the same name gets " 2".
+        /// Copies (never moves) a readable file under its byte cap; a second file with the same name gets " 2".
         /// Only a regular file: a symlink's size is the link's (and copying it would copy the link), a folder has no
         /// size at all, so both are refused whatever their names say.
         @discardableResult
@@ -201,7 +215,7 @@ public enum ShareInbox {
             guard ShareInbox.accepts(fileNamed: fileName) else { throw Refusal.notReadable }
             let values = try source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
             guard values.isSymbolicLink != true, values.isRegularFile == true else { throw Refusal.notReadable }
-            guard let size = values.fileSize, size <= ShareInbox.fileByteCap else { throw Refusal.tooBig }
+            guard let size = values.fileSize, size <= ShareInbox.byteCap(fileNamed: fileName) else { throw Refusal.tooBig }
             let target = uniqueURL(for: fileName)
             try FileManager.default.copyItem(at: source, to: target)
             return target

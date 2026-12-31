@@ -659,9 +659,9 @@ targets:
             CFBundleURLSchemes:
               - m1k3
         # Share to M1K3 (#893 C, 1.6): M1K3 appears for AirDrop, Files and Share → Open in for the ＋ picker's own file
-        # types (SharedFileIntake.registeredTypeIdentifiers; SharedFileIntakeScanTests pins this list against it). The
+        # types (SharedFileIntake.phoneTypeIdentifiers; SharedFileIntakeScanTests pins this list against it). The
         # file is staged in a new chat's composer and never sent. Copies, not in place: iOS hands over a copy in
-        # Documents/Inbox, which is deleted once staged. No images or PDFs yet (PDFs go through Documents today).
+        # Documents/Inbox, which is deleted once staged. PDFs too, as ＋ takes them (2026-12-31); no images yet.
         CFBundleDocumentTypes:
           - CFBundleTypeName: Text and code
             CFBundleTypeRole: Viewer
@@ -674,6 +674,7 @@ targets:
               - public.yaml
               - public.xml
               - public.html
+              - com.adobe.pdf
         LSSupportsOpeningDocumentsInPlace: false
 
   # The Live Activity (Lock Screen + Dynamic Island) for a long answer or file read on the iPhone: "M1K3 is
@@ -763,10 +764,10 @@ targets:
           NSExtensionPointIdentifier: com.apple.share-services
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
           NSExtensionAttributes:
-            # M1K3 shows in the share sheet for the ＋ picker's file types and a link (a file URL is a link too, so
-            # a PDF from Files still offers M1K3, and the card says it can't read it yet). One line on purpose:
+            # M1K3 shows in the share sheet for the ＋ picker's file types, PDFs included, and a link (a file URL is a
+            # link too, so a photo from Files still offers M1K3, and the card says it can't read it yet). One line on purpose:
             # ShareExtensionScanTests reads these types against ShareInbox.fileTypeIdentifiers.
-            NSExtensionActivationRule: 'SUBQUERY(extensionItems, $item, SUBQUERY($item.attachments, $a, ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text" OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.text" OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.source-code" OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.json" OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.yaml" OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.xml" OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.html" OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url").@count >= 1).@count >= 1'
+            NSExtensionActivationRule: 'SUBQUERY(extensionItems, $item, SUBQUERY($item.attachments, $a, ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text" OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.text" OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.source-code" OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.json" OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.yaml" OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.xml" OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.html" OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf" OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url").@count >= 1).@count >= 1'
 
   # visionOS sibling — same shell, same portable graph, rendered spatially as a
   # window. The Kokoro visionOS gap (no xrOS ONNX slice) is RESOLVED as of

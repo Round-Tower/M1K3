@@ -206,7 +206,9 @@
 //  the Mac, where the same shape rebuilt the toolbar each time. Confidence 0.75: compiled, unmeasured on a phone.
 //  Review: Kev + claude-opus-5-6, 2026-12-31 (Kev: "it won't open it pal - it's grayed out") — ＋ takes a PDF: into the
 //  Library, and onto the next question when it fits (`DocumentStaging`). Send waits while one is read, so a question
-//  never leaves without its file. Confidence 0.7 until it is tried on a phone (QA_2_0.md).
+//  never leaves without its file. Confidence 0.8: tried on Kev's phone the same day.
+//  Review: Kev + claude-opus-5-6, 2026-12-31 — a PDF shared from another app takes the same path (`SharedDocumentHold`).
+//  Confidence 0.7 until it is tried on a phone (QA_2_0.md).
 
 import M1K3Avatar
 import M1K3Chat
@@ -1434,6 +1436,7 @@ struct ChatScreen: View {
                     if await !core.read(question, source: source), composer.isEmpty, pendingFiles.isEmpty {
                         composer.giveBack(question)
                         pendingFiles = files
+                        noteReadInParts()
                     }
                 } else {
                     await core.send(question)
@@ -1716,8 +1719,22 @@ struct ChatScreen: View {
         if !drafts.isEmpty {
             composer.text = ShareInbox.merge(draft: composer.text, shared: drafts)
         }
-        let urls = sharedFiles + drops.flatMap(\.files)
+        let arrived = sharedFiles.map { ($0, SharedFileIntake.isSystemInboxCopy($0, documents: URL.documentsDirectory)) }
+            + drops.flatMap(\.files).map { ($0, true) }
         sharedFiles = []
+        // A PDF is read later, from the queue, so it is moved out of the way of the clearing below. One that couldn't
+        // be (a full disk) is read where it lies, and the clearing waits for it.
+        var urls: [URL] = []
+        var readInPlace = false
+        for (url, isOurs) in arrived {
+            guard AttachmentRouting.isPDF(url) else {
+                urls.append(url)
+                continue
+            }
+            let held = Self.documentHold.hold(url, isOurs: isOurs)
+            readInPlace = readInPlace || held == nil
+            urls.append(held ?? url)
+        }
         if !urls.isEmpty {
             attach(urls)
             // A page (html, markdown) also opens beside the chat, read now: iOS's copy goes below.
@@ -1727,15 +1744,29 @@ struct ChatScreen: View {
         }
         // iOS's copy in Documents/Inbox has been read into the composer (text) or the attachment store (images), so
         // it goes. Only these: a batch's siblings may still be on their way (RootView sweeps leftovers on background).
-        for url in urls where SharedFileIntake.isSystemInboxCopy(url, documents: URL.documentsDirectory) {
-            try? FileManager.default.removeItem(at: url)
+        // Each drop leaves the group container now too, never before it is staged: a kill earlier keeps it for the
+        // next launch's claim.
+        let clear = {
+            for (url, _) in arrived where SharedFileIntake.isSystemInboxCopy(url, documents: URL.documentsDirectory) {
+                try? FileManager.default.removeItem(at: url)
+            }
+            for drop in drops {
+                ShareInbox.discard(drop)
+            }
         }
-        // Staged (attach reads each file before it returns), so each drop leaves the group container now, never
-        // before: a kill earlier keeps it for the next launch's claim.
-        for drop in drops {
-            ShareInbox.discard(drop)
+        if !readInPlace { clear() }
+        let reading = documentQueue
+        Task {
+            await reading?.value
+            if readInPlace { clear() }
+            for url in urls {
+                Self.documentHold.release(url)
+            }
         }
     }
+
+    /// Where a shared PDF waits to be read. RootView clears what an earlier run left.
+    static let documentHold = SharedDocumentHold()
 
     /// What the hint over the composer says while shared files wait, or nil when none do. The phone's `step` does
     /// not wait on voice (the voice cover hides this screen), so `inVoice` is false; a consented send still
