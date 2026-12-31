@@ -45,8 +45,11 @@ https://quaternius.com. The canonical list with licences is the repo NOTICE and
   hand edit. `brains.html` is generated and asks the same function.
 - **`llms-full.txt`:** generated from the pages by `macos/tools/site/llms_full.py`
   (CI runs `--check`). Regenerate after any page edit. `llms.txt` is hand-written.
+- **Content-Security-Policy:** the Report-Only policy in the root `netlify.toml` is written by
+  `macos/tools/site/csp.py`, which hashes every inline script. Run it after editing one;
+  `test_security_headers.py` fails until you do.
 - **Tests:** `python3 -m pytest macos/tools/site` pins the structured data, the privacy
-  crossings, the store links, the tagline and the footer.
+  crossings, the store links, the tagline, the footer and the response headers.
 
 The hero fox does its trick on a click. The on-screen hint and the double-click
 companion swap were removed on 2026-11-16 (Kev: "it's noisy").
@@ -54,3 +57,5 @@ companion swap were removed on 2026-11-16 (Kev: "it's noisy").
 _Signed (this section and the launch-pass edits only): Kev + claude-fable-5.2, 2026-11-16, Confidence 0.8. Prior: Unknown. Launch pass: grouped footer from one source,
 the `/local-api` page, and a claims pass against the repo (tool count, model names, test
 count, platforms, and the storage wording: only saved call records are encrypted)._
+
+_Review: claude-fable-5.2, 2026-12-31 — the shared-parts list names the generated Content-Security-Policy and the header tests. Confidence 0.9._
