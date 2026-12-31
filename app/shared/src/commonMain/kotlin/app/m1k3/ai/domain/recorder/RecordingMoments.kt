@@ -14,12 +14,14 @@ data class Moment(
  * draft, and the sound is the record (ADR 0013).
  *
  * By shared words, not by a model: the sentence with the most of the answer's and the question's words, and none at all when
- * fewer than [ENOUGH] are shared. A chip that plays the wrong thing is worse than no chip.
+ * fewer than [ENOUGH] are shared or none of them is new in the answer. A chip that plays the wrong thing is worse than no chip.
  *
  * Signed: Kev + claude-opus-5-6, 2026-12-31
  * Prior: none (new file).
  * Context: Kev: "start with EmbeddingGemma 2 and asking recordings".
  * Confidence: 0.7. The rules are tested; whether two shared words is the right bar on real talk has not been measured.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (its pre-push review) — the answer must add a word of its own, a time is borrowed from no
+ * further than three words back, and stretches overlap. Confidence 0.75.
  */
 object RecordingMoments {
     /** A little before the sentence, so its first word is not clipped. */
@@ -71,7 +73,8 @@ object RecordingMoments {
             for (sentence in sentences(passage)) {
                 val here = ReadCompressor.terms(words(passage.text).slice(sentence).joinToString(" ")).toSet()
                 val shared = here.count { it in answered || it in asked }
-                if (shared > most) {
+                // Something the answer adds, not only the question said back: "I couldn't find the garden invoice" is from nowhere.
+                if (shared > most && here.any { it in answered && it !in asked }) {
                     most = shared
                     best = passage to sentence
                 }
@@ -93,7 +96,7 @@ object RecordingMoments {
     ): Long? {
         // Times for fewer words than were filed belong to some other writing-down of this recording.
         if (times == null || times.size < atLeast) return null
-        val known = (word downTo 0).firstOrNull { times[it] != UNKNOWN } ?: return null
+        val known = (word downTo (word - NEAR_WORDS).coerceAtLeast(0)).firstOrNull { times[it] != UNKNOWN } ?: return null
         return (times[known] - LEAD_MS).coerceAtLeast(0)
     }
 
@@ -106,7 +109,8 @@ object RecordingMoments {
             val ends = all[i].last() in ".?!…"
             if (ends || i - from + 1 >= LONGEST || i == all.lastIndex) {
                 if (i - from + 1 > STRETCH_WORDS * 2) {
-                    (from..i step STRETCH_WORDS).mapTo(out) { it..minOf(it + STRETCH_WORDS - 1, i) }
+                    // Half over each other, so what belongs together is together in one of them.
+                    (from..i step STRETCH_WORDS / 2).mapTo(out) { it..minOf(it + STRETCH_WORDS - 1, i) }
                 } else {
                     out += from..i
                 }
@@ -117,4 +121,7 @@ object RecordingMoments {
     }
 
     private const val LONGEST = 60
+
+    /** How far back a known time may stand in for a word's own. Further, and it is the wrong moment: better none. */
+    private const val NEAR_WORDS = 3
 }

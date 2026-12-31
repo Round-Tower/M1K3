@@ -66,6 +66,9 @@ data class Shelved(
 interface RecordingShelf {
     fun recordings(): List<Shelved>
 
+    /** Whether that recording's sound is here. A look and no more: [recordings] mends and draws, and is the recorder's alone. */
+    fun has(startedAt: Long): Boolean
+
     fun samples(startedAt: Long): ShortArray?
 
     fun keepColumns(

@@ -261,7 +261,14 @@ actual val platformModule =
                 onHere = {
                     get<EmbeddingEngineManager>().initialize().getOrThrow()
                     // Before the vectors are given: a transcript cut again has none yet.
-                    val recut = runCatching { get<LibraryTranscripts>().recut() }.getOrDefault(0)
+                    val recut =
+                        try {
+                            get<LibraryTranscripts>().recut()
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            0
+                        }
                     if (recut > 0) Logger.withTag("NotesSearch").i { "Cut $recut transcripts by the sentence" }
                     val given =
                         (get<PassageRepository>() as? SqlDelightPassageRepository)

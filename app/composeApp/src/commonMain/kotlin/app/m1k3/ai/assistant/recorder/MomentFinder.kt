@@ -7,16 +7,22 @@ import app.m1k3.ai.domain.recorder.Moment
 import app.m1k3.ai.domain.recorder.RecordingFiles
 import app.m1k3.ai.domain.recorder.RecordingMoments
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Where in the person's recordings an answer came from ([RecordingMoments]), looked for once the answer is written: the
  * passages the question finds are asked for again, and of those only the recordings'.
  *
  * Signed: Kev + claude-opus-5-6, 2026-12-31. Prior: none (new file). Confidence 0.75.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (its pre-push review) — it looks for the file and no more, off the main thread.
  */
 class MomentFinder(
     private val passages: PassageRepository,
     private val shelf: RecordingShelf,
+    /** Where the shelf's files are read: never the main thread. */
+    private val io: CoroutineDispatcher = Dispatchers.Default,
     /** The passages a turn is offered for a question: the same search the turn made. */
     private val search: suspend (question: String) -> List<Passage>,
 ) {
@@ -36,9 +42,11 @@ class MomentFinder(
                     val placed = RecordingMoments.passages(startedAt, source.title, all.map { it.content })
                     all.zip(placed).filter { (passage, _) -> offered.any { it.id == passage.id } }.map { it.second }
                 }
-            // A recording deleted since keeps nothing to play.
-            val here = shelf.recordings().map { it.startedAt }.toSet()
-            RecordingMoments.pick(question, answer, heard.filter { it.startedAt in here }) { shelf.times(it).ifEmpty { null } }
+            if (heard.isEmpty()) return null
+            withContext(io) {
+                // A recording deleted since keeps nothing to play.
+                RecordingMoments.pick(question, answer, heard.filter { shelf.has(it.startedAt) }) { shelf.times(it).ifEmpty { null } }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

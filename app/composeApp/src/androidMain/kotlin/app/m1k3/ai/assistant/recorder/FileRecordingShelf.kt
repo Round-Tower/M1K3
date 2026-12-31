@@ -121,6 +121,8 @@ class FileRecordingShelf(
         piecesFile(startedAt).delete()
     }
 
+    override fun has(startedAt: Long): Boolean = file(startedAt).isFile
+
     private fun timesFile(startedAt: Long) = File(dir, "$startedAt.times")
 
     override fun times(startedAt: Long): List<Int> =
@@ -143,6 +145,7 @@ class FileRecordingShelf(
 
     override fun delete(startedAt: Long) {
         timesFile(startedAt).delete()
+        File(dir, "$startedAt.times.part").delete()
         file(startedAt).delete()
         unfinished(startedAt).delete()
         columnsFile(startedAt).delete()

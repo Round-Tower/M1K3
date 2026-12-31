@@ -725,7 +725,8 @@ class ChatScreenViewModel(
     private fun offerMoment() {
         val find = findMoment ?: return
         val state = _uiState.value
-        val answer = state.messages.lastOrNull()?.takeIf { !it.isUser } ?: return
+        // What a tool said is the tool's, whatever was found beside it.
+        val answer = state.messages.lastOrNull()?.takeIf { !it.isUser && it.toolResults.isEmpty() } ?: return
         val question = state.messages.getOrNull(state.messages.lastIndex - 1)?.takeIf { it.isUser }?.text ?: return
         viewModelScope.launch {
             val moment = find(question, answer.text) ?: return@launch

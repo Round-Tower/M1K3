@@ -197,6 +197,7 @@ fun ChatScreen(
 
     // Speech-to-Text engine
     val sttEngine = rememberSpeechEngine()
+    val recordings: app.m1k3.ai.assistant.recorder.FileRecordingShelf = org.koin.compose.koinInject()
     val sttState by sttEngine.state.collectFlowAsState()
     val speechOverNetwork by sttEngine.mayUseNetwork.collectFlowAsState()
 
@@ -650,6 +651,7 @@ fun ChatScreen(
                             onSearchWeb = { text -> viewModel.updateInputText(text) },
                             webSearchOn = viewModel.isWebSearchOn(),
                             onReadPage = if (viewModel.canReadPages) { url -> viewModel.readSource(url) } else null,
+                            canHear = { recordings.has(it.startedAt) },
                             onHear = { moment ->
                                 app.m1k3.ai.assistant.ui.recorder.RecorderOpening.at = moment
                                 onNavigateToRecorder()

@@ -69,6 +69,8 @@ fun ChatMessageList(
     onFollowUp: ((String) -> Unit)? = null,
     /** Opens the recorder at the sentence an answer came from, and plays it; null shows no "Hear it". */
     onHear: ((app.m1k3.ai.domain.recorder.Moment) -> Unit)? = null,
+    /** Whether that recording is still here: one can be deleted after the answer that came from it. */
+    canHear: (app.m1k3.ai.domain.recorder.Moment) -> Boolean = { true },
     /** Said beside the dots while the first word is awaited, for a wait that is long on purpose; null says nothing. */
     waitingLabel: String? = null,
     modifier: Modifier = Modifier,
@@ -112,6 +114,7 @@ fun ChatMessageList(
                 )
             }
         }
+    val heard = remember(lastAnswer?.moment) { lastAnswer?.moment?.takeIf(canHear) }
     LazyColumn(
         state = listState,
         modifier =
@@ -159,7 +162,7 @@ fun ChatMessageList(
         }
 
         // Beside whatever else is offered, not instead of it: it is how the answer is checked.
-        val moment = lastAnswer?.moment
+        val moment = heard
         if (moment != null && onHear != null) {
             item(key = "hear-it") {
                 SuggestionChip(

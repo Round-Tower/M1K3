@@ -2,10 +2,15 @@ package app.m1k3.ai.assistant.recorder
 
 import app.m1k3.ai.assistant.passages.SqlDelightPassageRepository
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
+import app.m1k3.ai.domain.passages.Passage
+import app.m1k3.ai.domain.passages.Source
 import app.m1k3.ai.domain.passages.SourceKind
+import app.m1k3.ai.domain.passages.repositories.PassageRepository
 import app.m1k3.ai.domain.passages.services.PassageChunker
 import app.m1k3.ai.domain.passages.services.TranscriptChunker
 import app.m1k3.ai.domain.passages.usecases.ImportTextUseCase
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,6 +23,7 @@ import kotlin.test.assertTrue
  * own address, where M1K3's retrieval reads.
  * Confidence: 0.8: the real repository over an in-memory database; no embedder.
  * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — an old transcript is cut again.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (its pre-push review) — deleting during a cut, and a cut the app died in.
  */
 class LibraryTranscriptsTest {
     private val passages = SqlDelightPassageRepository(TestDatabaseFactory.createInMemoryDatabase())
@@ -127,5 +133,77 @@ class LibraryTranscriptsTest {
             assertTrue(passages.getAllSources().single { it.uri == "recording:5000" }.chunkCount > 3)
             assertEquals(Filed(title, "$title. $said"), now.all().getValue(5_000))
             assertEquals(0, now.recut(), "and not again")
+        }
+
+    private val long = List(30) { "Sentence number $it is about something else." }.joinToString(" ")
+
+    private fun byTheSentence(over: PassageRepository = passages) =
+        LibraryTranscripts(over, ImportTextUseCase(TranscriptChunker(), over, idProvider = { "again-${++ids}" }, clock = { clock++ }))
+
+    // The pre-push review: the person's deleted words came back.
+    @Test
+    fun `a recording deleted while its transcript is cut again stays deleted`() =
+        runTest {
+            library.file(5_000, title, "$title. $long")
+            val saving = CompletableDeferred<Unit>()
+            val go = CompletableDeferred<Unit>()
+            val slow =
+                object : PassageRepository by passages {
+                    override suspend fun saveSource(
+                        source: Source,
+                        passages: List<Passage>,
+                    ): Result<Unit> {
+                        saving.complete(Unit)
+                        go.await()
+                        return this@LibraryTranscriptsTest.passages.saveSource(source, passages)
+                    }
+                }
+            val now = byTheSentence(slow)
+            val cutting = launch { now.recut() }
+            saving.await()
+            val deleting = launch { now.remove(5_000) }
+            go.complete(Unit)
+            cutting.join()
+            deleting.join()
+            assertEquals(emptyList(), passages.getAllSources())
+        }
+
+    @Test
+    fun `one deleted from the documents list while it is cut again stays deleted too`() =
+        runTest {
+            library.file(5_000, title, "$title. $long")
+            val old = passages.getAllSources().single().id
+            val deleting =
+                object : PassageRepository by passages {
+                    override suspend fun saveSource(
+                        source: Source,
+                        passages: List<Passage>,
+                    ) = this@LibraryTranscriptsTest.passages.saveSource(source, passages).also { this@LibraryTranscriptsTest.passages.deleteSource(old) }
+                }
+            assertEquals(0, byTheSentence(deleting).recut())
+            assertEquals(emptyList(), passages.getAllSources())
+        }
+
+    @Test
+    fun `a cut the app died in the middle of is finished, not made again`() =
+        runTest {
+            library.file(5_000, title, "$title. $long")
+            byTheSentence().file(5_000, title, "$title. $long")
+            assertEquals(2, passages.getAllSources().size)
+            assertEquals(1, byTheSentence().recut())
+            assertTrue(passages.getAllSources().single().chunkCount > 3)
+        }
+
+    @Test
+    fun `an old one that will not go leaves no second copy`() =
+        runTest {
+            library.file(5_000, title, "$title. $long")
+            val old = passages.getAllSources().single().id
+            val stuck =
+                object : PassageRepository by passages {
+                    override suspend fun deleteSource(id: String): Result<Unit> = if (id == old) Result.failure(IllegalStateException("locked")) else passages.deleteSource(id)
+                }
+            assertEquals(0, byTheSentence(stuck).recut())
+            assertEquals(old, passages.getAllSources().single().id)
         }
 }

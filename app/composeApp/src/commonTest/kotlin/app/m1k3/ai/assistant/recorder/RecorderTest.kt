@@ -79,6 +79,8 @@ class RecorderTest {
                 Shelved(it, sound.getValue(it).size * 1000L / 16_000, columns[it].orEmpty())
             }
 
+        override fun has(startedAt: Long) = startedAt in sound
+
         override fun samples(startedAt: Long) = sound[startedAt]
 
         override fun keepColumns(

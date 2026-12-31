@@ -74,6 +74,9 @@ object RecorderCopy {
     /** Under an answer that came from a recording. The time is where it starts to play. */
     fun hearIt(moment: Moment): String = "Hear it" + (moment.atMs?.let { " · ${RecordingFiles.clock(it)}" } ?: "")
 
+    /** "Hear it" while M1K3 is recording, or writing another recording down. */
+    const val HEAR_AFTER = "M1K3 is busy with another recording. This one is ready to play after."
+
     fun hearItSays(moment: Moment): String = "Play ${moment.title}" + (moment.atMs?.let { " from ${RecordingFiles.clock(it)}" } ?: "")
 
     const val DELETE_TITLE = "Delete this recording?"

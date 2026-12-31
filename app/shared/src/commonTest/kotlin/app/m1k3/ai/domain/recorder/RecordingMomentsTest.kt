@@ -4,7 +4,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** Signed: Kev + claude-opus-5-6, 2026-12-31. Prior: none (new file). Confidence 0.85. */
+/**
+ * Signed: Kev + claude-opus-5-6, 2026-12-31. Prior: none (new file). Confidence 0.85.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (its pre-push review) — the question said back, and a long stretch with no times.
+ */
 class RecordingMomentsTest {
     private val title = "Voice note, 9 Dec, 21:05"
     private val said =
@@ -43,6 +46,18 @@ class RecordingMomentsTest {
         // One word in common is chance.
         assertNull(pick("Is Friday a holiday?", "No, it is an ordinary working day."))
         assertNull(pick("anything", "at all", heard = emptyList()))
+    }
+
+    // The pre-push review: two words of the question were enough, so "I couldn't find it" was said to be from the recording.
+    @Test
+    fun `an answer that only says the question back is not from a recording`() {
+        assertNull(pick("What did I say about ringing Dermot about the invoice?", "I couldn't find anything about ringing Dermot or an invoice."))
+    }
+
+    @Test
+    fun `a long stretch with no times gives none, not the end of the stretch before`() {
+        val holes = times.mapIndexed { i, ms -> if (i in 8..40) RecordingMoments.UNKNOWN else ms }
+        assertEquals(Moment(1_000, title, null), pick("the boiler man", "He is coming on Tuesday at ten.", times = holes))
     }
 
     @Test

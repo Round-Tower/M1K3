@@ -136,6 +136,8 @@ import org.koin.compose.koinInject
  * cannot be shown. Confidence 0.5: walked on the emulator.
  * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — it says "you can leave" only while the card is up.
  * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — it can be opened at a sentence ([RecorderOpening]).
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (its pre-push review) — a "Hear it" left before it played is over, and one that
+ * finds M1K3 busy says so.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -154,6 +156,9 @@ fun RecorderScreen(
     var listOpen by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<Long?>(null) }
     var refused by rememberSaveable { mutableStateOf(false) }
+
+    /** "Hear it" came while M1K3 was recording or writing another one down. */
+    var heldBack by remember { mutableStateOf(false) }
     val player = remember { ClipPlayer() }
     var playing by remember { mutableStateOf<Long?>(null) }
     var playedMs by remember { mutableLongStateOf(0L) }
@@ -268,13 +273,22 @@ fun RecorderScreen(
         }
     }
 
+    // A tap whose screen was left before its list was read is over: the next opening is not it.
+    DisposableEffect(Unit) {
+        onDispose { if (activity?.isChangingConfigurations != true) RecorderOpening.at = null }
+    }
+
     // Opened from an answer ("Hear it"): that recording, from that sentence. Never over a recording or a writing-down.
     LaunchedEffect(state.loaded) {
         if (!state.loaded) return@LaunchedEffect
         val moment = RecorderOpening.take()?.takeIf { wanted -> state.rows.any { it.startedAt == wanted.startedAt } } ?: return@LaunchedEffect
-        if (state.recording || state.transcribing != null) return@LaunchedEffect
-        stopPlaying()
         picked = moment.startedAt
+        // It is not played later by itself: the person is told, and Play is theirs.
+        if (state.recording || state.transcribing != null) {
+            heldBack = true
+            return@LaunchedEffect
+        }
+        stopPlaying()
         if (player.play(shelf.file(moment.startedAt), fromMs = moment.atMs ?: 0)) playing = moment.startedAt
     }
 
@@ -282,7 +296,12 @@ fun RecorderScreen(
     val cardAllowed = remember(state.recording) { RecorderService.allowed(context) }
 
     val shown = state.rows.firstOrNull { it.startedAt == (state.transcribing ?: picked) } ?: state.rows.firstOrNull()
-    val notice = if (refused) RecorderCopy.NO_MICROPHONE else state.notice
+    val notice =
+        when {
+            refused -> RecorderCopy.NO_MICROPHONE
+            heldBack && busy -> RecorderCopy.HEAR_AFTER
+            else -> state.notice
+        }
 
     val motion = remember(context, state.recording, playing) { !animationsOff(context) && !powerSaving(context) }
 
