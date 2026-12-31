@@ -19,6 +19,9 @@
 //  Confidence 0.75.
 //  Review: Kev + claude-fable-5.2, 2026-11-14 — quiet text moves from `.secondary` to `.readableSecondary`
 //  (ReadableSecondary.swift), as on the Mac in #831. Not yet measured on the phone at the time of writing.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — the same inset carries the card for a held-back Lil. Confidence 0.7:
+//  not yet seen on a phone.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 (review fold) — "OK" dismisses the card and leaves Lil wanted. 0.8.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — the sheet's title comes from its draft; the box fits the whole message, and a swipe never loses typed words.
 //
 
@@ -34,19 +37,69 @@ struct SnagNoteHost: ViewModifier {
     func body(content: Content) -> some View {
         content
             .safeAreaInset(edge: .top, spacing: 0) {
-                if let snag = core.snag, AgeAppropriateness.fieldReportAllowed(for: AgeBand(persisted: ageBandRaw)) {
-                    SnagNoteCard(
-                        onSee: {
-                            draft = core.snagDraft(snag)
-                            core.snag = nil
-                        },
-                        onDismiss: { core.snag = nil }
-                    )
+                VStack(spacing: 0) {
+                    // Why Lil is not the one answering. Not age-gated: it is about the app, and sends nothing.
+                    if let hold = core.lilHold {
+                        LilHoldCard(
+                            message: hold.message,
+                            busy: core.chat.isResponding,
+                            onRetry: { core.retryLil() },
+                            onDismiss: { core.dismissLilCard() }
+                        )
+                    }
+                    if let snag = core.snag, AgeAppropriateness.fieldReportAllowed(for: AgeBand(persisted: ageBandRaw)) {
+                        SnagNoteCard(
+                            onSee: {
+                                draft = core.snagDraft(snag)
+                                core.snag = nil
+                            },
+                            onDismiss: { core.snag = nil }
+                        )
+                    }
                 }
             }
             .sheet(item: $draft) { draft in
                 SnagReportSheet(draft: draft, onDone: { self.draft = nil })
             }
+    }
+}
+
+/// Lil was put aside (AppCore+LilSafety), with the way back.
+private struct LilHoldCard: View {
+    let message: String
+    let busy: Bool
+    let onRetry: () -> Void
+    let onDismiss: () -> Void
+
+    @ViewBuilder private var buttons: some View {
+        Button("Try Lil again", action: onRetry)
+            .snagProminent()
+            .disabled(busy)
+        Button("OK", action: onDismiss)
+            .foregroundStyle(.readableSecondary)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label {
+                Text(message)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "memorychip").foregroundStyle(.tint).accessibilityHidden(true)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { buttons }
+                VStack(alignment: .leading, spacing: 8) { buttons }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .m1k3Glass(cornerRadius: 16)
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
     }
 }
 

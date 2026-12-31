@@ -19,6 +19,8 @@
 //  mark, and a mark dated after now is reported as now. Confidence 0.8.
 //  Review: claude-opus-5-6, 2026-12-26 — keeps a `SessionNote` beside the mark (what M1K3 was doing, on which brain,
 //  the memory), written only when it changes and only while the mark stands. Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `unclosedSession()` reads the last session without marking this one,
+//  and the note carries the shell's build stamp. Confidence 0.85.
 //
 
 import Foundation
@@ -50,6 +52,7 @@ public final class SessionGuard {
     private let now: () -> Date
     private let freeMemoryMB: () -> Int?
     private var begun = false
+    private var previousUnclosed = false
     /// The mark stands: between a begin and an end. Notes reach the store only then.
     private var isOpen = false
     private var current: SessionNote
@@ -58,13 +61,28 @@ public final class SessionGuard {
     /// (a Debug run shares the live defaults, and Xcode's Stop is not a snag).
     public init(
         storage: SessionMarkStorage, inert: Bool, now: @escaping () -> Date = { Date() },
-        freeMemoryMB: @escaping () -> Int? = { nil }
+        freeMemoryMB: @escaping () -> Int? = { nil }, stamp: String? = nil
     ) {
         self.storage = storage
         self.inert = inert
         self.now = now
         self.freeMemoryMB = freeMemoryMB
         current = SessionNote(moment: .startingUp, since: now())
+        current.stamp = stamp
+    }
+
+    /// The note of a previous session that never closed, without marking anything: read before the shell restores
+    /// a brain (`LocalBrainCrashBreaker`). Nil after a clean close, and always when inert.
+    public func unclosedSession() -> SessionNote? {
+        guard !inert else { return nil }
+        if begun { return previousUnclosed ? previousNote : nil }
+        guard storage.object(forKey: Self.openKey) != nil else { return nil }
+        return storedNote()
+    }
+
+    private func storedNote() -> SessionNote? {
+        (storage.object(forKey: Self.noteKey) as? Data)
+            .flatMap { try? JSONDecoder().decode(SessionNote.self, from: $0) }
     }
 
     /// Mark this session open. The FIRST call in a process returns when the previous session began
@@ -86,8 +104,8 @@ public final class SessionGuard {
         }
         guard !begun else { return nil }
         begun = true
-        previousNote = (storage.object(forKey: Self.noteKey) as? Data)
-            .flatMap { try? JSONDecoder().decode(SessionNote.self, from: $0) }
+        previousNote = storedNote()
+        previousUnclosed = storage.object(forKey: Self.openKey) != nil
         // A clock that ran ahead must not date the report after its own notice.
         return (storage.object(forKey: Self.openKey) as? Double).map { min(Date(timeIntervalSince1970: $0), now()) }
     }

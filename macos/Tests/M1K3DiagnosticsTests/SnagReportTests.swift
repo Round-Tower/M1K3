@@ -17,6 +17,7 @@
 //  their own, redacted like the crash lines. Confidence 0.85.
 //  Review: claude-opus-5-6, 2026-12-26 — the device model and the last moment join the field set, and the question
 //  comes first: seven of eight senders left it blank at the end. Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — the note gains `localBrain` and `stamp` (the Lil breaker). Confidence 0.85.
 //
 
 import Foundation
@@ -50,8 +51,12 @@ struct SnagReportTests {
         // The nested values are part of the contract too: no field here can hold a user's words.
         let note = SessionNote(moment: .init(activity: .idle, inVoiceMode: false, brain: "Lil"), since: .now)
         #expect(Mirror(reflecting: note).children.compactMap(\.label)
-            == ["moment", "since", "freeMemoryMB", "memoryWarnings", "modelRunning"])
-        #expect(Mirror(reflecting: note.moment).children.compactMap(\.label) == ["activity", "inVoiceMode", "brain"])
+            == ["moment", "since", "freeMemoryMB", "memoryWarnings", "modelRunning", "stamp"])
+        #expect(Mirror(reflecting: note.moment).children.compactMap(\.label)
+            == ["activity", "inVoiceMode", "brain", "localBrain"])
+        // A tier's stored name and three flags, and a build stamp: neither is printed in the report.
+        let use = SessionMoment.LocalBrainUse(tier: "lil", loading: true, answering: false)
+        #expect(Mirror(reflecting: use).children.compactMap(\.label) == ["tier", "loading", "answering", "voiceLoading"])
     }
 
     @Test("MLX's own messages ride along when the device kept some; none, no section (2026-11-21)")

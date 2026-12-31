@@ -41,6 +41,8 @@
 //  Review: Kev + claude-opus-5.6, 2026-12-24 — the names are for everyone now (`BrainModel`: name and maker), so the
 //  Debug-only tests are gone; the name table is tested in BrainModelTests. Confidence 0.9.
 //
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — Lil's mobile floor pinned at 7 GiB (the 8 GB class as devices report
+//  it) and the box figures people are told. Confidence 0.8.
 
 import Foundation
 @testable import M1K3Inference
@@ -280,12 +282,35 @@ struct BrainTierTests {
         #expect(BrainTier.selectableOrEased(.big, forPhysicalMemoryGB: 8) != .big)
     }
 
+    @Test("Lil's mobile floor admits the 8 GB class as devices REPORT it, and still excludes the 6 GB class")
+    func lilMobileFloorAdmitsReportedEightGB() {
+        // Devices report less than their label: 6 GB reads about 5.6, 8 GB about 7.5 (inferred).
+        #expect(BrainTier.lil.isSelectable(forPhysicalMemoryGB: 7.5, platform: .mobile))
+        #expect(BrainTier.lil.isSelectable(forPhysicalMemoryGB: 7.2, platform: .mobile))
+        #expect(!BrainTier.lil.isSelectable(forPhysicalMemoryGB: 5.9, platform: .mobile))
+        #expect(!BrainTier.lil.isSelectable(forPhysicalMemoryGB: 6, platform: .mobile))
+        #expect(BrainTier.selectableOrEased(.lil, forPhysicalMemoryGB: 7.5, platform: .mobile) == .lil)
+    }
+
+    @Test("the memory a person is told is the label on the box, never the reading or the floor")
+    func memoryIsStatedAsTheLabel() {
+        #expect(BrainTier.lil.statedMemoryGB(platform: .mobile) == 8)
+        #expect(BrainTier.pocket.statedMemoryGB(platform: .mobile) == 4)
+        #expect(BrainTier.big.statedMemoryGB(platform: .mac) == 16)
+        #expect(BrainTier.big.statedMemoryGB(platform: .mobile) == nil)
+        #expect(BrainTier.lil.statedMemoryGB(platform: .mac) == nil)
+        #expect(BrainTier.labelledMemoryGB(forReadingGB: 2.9) == 3)
+        #expect(BrainTier.labelledMemoryGB(forReadingGB: 5.6) == 6)
+        #expect(BrainTier.labelledMemoryGB(forReadingGB: 7.5) == 8)
+        #expect(BrainTier.labelledMemoryGB(forReadingGB: 11.2) == 12)
+    }
+
     @Test("Lil needs 8 GB on mobile — a 3 GB A12 iPad locks the card, a 12 GB iPhone 17 Pro passes (#227)")
     func lilMobileFloor() {
         // Kev's iPad (iPad11,6, 3 GB): picked Lil, iOS jetsam killed the load and
         // the relaunch re-entered the same brain — a crash loop. Lil is ~2.2 GB of
         // weights before KV; the per-app budget on a 3 GB device can never hold it.
-        #expect(BrainTier.lil.minimumPhysicalMemoryGB(platform: .mobile) == 8)
+        #expect(BrainTier.lil.minimumPhysicalMemoryGB(platform: .mobile) == 7)
         #expect(!BrainTier.lil.isSelectable(forPhysicalMemoryGB: 3, platform: .mobile))
         #expect(!BrainTier.lil.isSelectable(forPhysicalMemoryGB: 4, platform: .mobile))
         // 6 GB phones (iPhone 13 Pro / 14) are unmeasured — locked until a soak says otherwise.

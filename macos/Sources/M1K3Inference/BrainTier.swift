@@ -89,6 +89,9 @@
 //  never in store art. Confidence 0.9.
 //  Review: Kev + claude-opus-5.6, 2026-12-24 (later) — `pitch`, one line, replaces the cards' `detail` paragraphs and
 //  their per-platform variants (Kev: "happy for you to overhaul the UI here"). Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — Lil's mobile floor is 7 GiB of reported memory so 8 GB devices are
+//  offered it (`>= 8` offered none), and `statedMemoryGB` / `labelledMemoryGB` keep "8 GB" in what people read.
+//  Confidence 0.6: the threshold is solid, Lil on an 8 GB phone is unmeasured.
 
 import Foundation
 
@@ -415,10 +418,12 @@ public enum BrainTier: String, CaseIterable, Identifiable, Sendable, Comparable 
     /// The same floor, per platform. On iOS/iPadOS the per-app jetsam budget is
     /// well under physical RAM: Lil's ~2.2 GB of weights (plus KV) cannot load on
     /// a 3 GB A12 iPad — the load is killed and a relaunch into the persisted pick
-    /// loops (#227, Kev's iPad, 2026-09-05). 8 GB = the iPhone 15 Pro-class and
-    /// later, the only cohort with any evidence behind it; 6 GB phones are
-    /// unmeasured and stay locked until a soak says otherwise (loosen here + the
-    /// test). Big is never SELECTABLE on mobile — the pickers don't list it, and
+    /// loops (#227, Kev's iPad, 2026-09-05). The 8 GB class (iPhone 15 Pro-class and
+    /// later) is admitted, with `LilMemoryGate` and `LocalBrainCrashBreaker` as the
+    /// net; 6 GB phones are unmeasured and stay locked until a soak says otherwise
+    /// (loosen here + the test). The floor is compared with what the device REPORTS,
+    /// which is under its label (`statedMemoryGB` is what a person is told).
+    /// Big is never SELECTABLE on mobile — the pickers don't list it, and
     /// an infinite floor makes a persisted/migrated `.big` ease down on restore
     /// instead of warming gemma-4-12B on a phone (the same loop, different brain).
     public func minimumPhysicalMemoryGB(platform: DevicePlatform) -> Double? {
@@ -438,13 +443,29 @@ public enum BrainTier: String, CaseIterable, Identifiable, Sendable, Comparable 
         // floor at the measured failure, widened only by a soak.
         case (.pocket, .mobile): 3.5
         case (.lil, .mac): nil
-        // 8 GB was measured on the dense Qwen3-4B. Qwen3.5-4B (2026-10-08) loads through MLXVLM and
-        // peaked ~4.8 GB on the Mac, over the 4 GB mobile memoryLimit: UNMEASURED on an iPhone. If the
-        // device soak fails, `.infinity` here (the Big precedent) eases a persisted Lil to Mini.
-        case (.lil, .mobile): 8
+        // The 8 GB class. 7 GiB, not 8: a device reports less than its label (3 GB about 2.9, 4 GB about 3.8,
+        // 6 GB about 5.6), so an 8 GB phone reads about 7.5 (inferred, not read off one) and `>= 8` never offered
+        // it Lil. 7 sits 1.4 above the 6 GB class and 0.5 below that estimate. Lil on an 8 GB phone is
+        // UNMEASURED (Qwen3.5-4B peaked 3.5 to 5.2 GB in MLX on a 12 GB iPhone 17 Pro,
+        // docs/evals/2026-11-09-vision-ttft-iphone). If a soak fails, `.infinity` here (the Big precedent)
+        // eases a persisted Lil to Mini.
+        case (.lil, .mobile): 7
         case (.big, .mac): 16
         case (.big, .mobile): .infinity
         }
+    }
+
+    /// The floor as a person reads it, "needs 8 GB": the label on the box, not the threshold the reading is
+    /// compared with. Nil where there is no floor, or none that any device could meet.
+    public func statedMemoryGB(platform: DevicePlatform) -> Int? {
+        guard let floor = minimumPhysicalMemoryGB(platform: platform), floor.isFinite else { return nil }
+        if self == .lil, platform == .mobile { return 8 }
+        return Self.labelledMemoryGB(forReadingGB: floor)
+    }
+
+    /// The label of a device that reports `gigabytes`: it always reads under (5.6 is a 6 GB phone).
+    public static func labelledMemoryGB(forReadingGB gigabytes: Double) -> Int {
+        Int(gigabytes.rounded(.up))
     }
 
     /// Whether this Mac has enough memory to offer the tier at all.

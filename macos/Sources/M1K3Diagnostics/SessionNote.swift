@@ -11,6 +11,8 @@
 //
 //  Signed: claude-opus-5-6, 2026-12-26, Confidence 0.85 (pure, TDD-pinned; the shells' wiring is
 //  verify-by-launch). Prior: none (new file).
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `localBrain` and `stamp`, what the phone's Lil crash breaker reads.
+//  Neither goes into the snag report. Confidence 0.8.
 //
 
 import Foundation
@@ -27,15 +29,38 @@ public struct SessionMoment: Codable, Sendable, Equatable {
         }
     }
 
+    /// The MLX brain this device is loading or holds, and what it is doing with it (`LocalBrainCrashBreaker`).
+    public struct LocalBrainUse: Codable, Sendable, Equatable {
+        /// The tier's stored raw value ("lil").
+        public var tier: String
+        public var loading: Bool
+        /// A chat answer is being made on this device (not Private Cloud or Home).
+        public var answering: Bool
+
+        /// M1K3's own voice is being loaded beside the brain: GPU memory that no evaluation counter sees. Optional, so a
+        /// note from an earlier build still reads.
+        public var voiceLoading: Bool?
+
+        public init(tier: String, loading: Bool, answering: Bool, voiceLoading: Bool? = nil) {
+            self.tier = tier
+            self.loading = loading
+            self.answering = answering
+            self.voiceLoading = voiceLoading
+        }
+    }
+
     public var activity: Activity
     public var inVoiceMode: Bool
     /// The brain answering the chat, by display name; nil until the shell has restored one.
     public var brain: String?
+    /// Nil on the Mac, on Mini and in notes from earlier versions.
+    public var localBrain: LocalBrainUse?
 
-    public init(activity: Activity, inVoiceMode: Bool, brain: String?) {
+    public init(activity: Activity, inVoiceMode: Bool, brain: String?, localBrain: LocalBrainUse? = nil) {
         self.activity = activity
         self.inVoiceMode = inVoiceMode
         self.brain = brain
+        self.localBrain = localBrain
     }
 
     /// The local brain, and the Private Cloud pick beside it. Never the pick alone: voice, attachments and a cloud
@@ -61,6 +86,9 @@ public struct SessionNote: Codable, Sendable, Equatable {
     /// A brain was running on this device's GPU, whatever asked for it. Not Mini on Apple Intelligence, nor speech: a load's warm-up, a title and a menu-bar ask are not
     /// chat answers, and crash like one.
     public var modelRunning: Bool
+    /// The app build and system that wrote the note ("900|27.2"); a different one at the next launch means an
+    /// update came between.
+    public var stamp: String?
 
     /// Whether this note says anything about memory (the report's preamble promises only what is there).
     public var saysMemory: Bool {

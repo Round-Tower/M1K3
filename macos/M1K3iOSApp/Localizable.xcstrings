@@ -6747,6 +6747,35 @@
         }
       }
     },
+    "Try Lil again" : {
+      "comment" : "Button on the card saying Lil was put aside. Lil is a brain name: never translated.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lil erneut versuchen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probar Lil de nuevo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réessayer Lil"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tentar o Lil de novo"
+          }
+        }
+      }
+    },
     "Tube glows like an old television." : {
       "comment" : "Tube is a Skin picker choice: use the same word as that option. The creature glows behind scanlines, like on an old cathode-ray television.",
       "localizations" : {

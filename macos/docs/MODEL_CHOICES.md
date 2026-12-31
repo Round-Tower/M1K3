@@ -317,7 +317,9 @@ are deliberately left unpinned so the evaluation loop stays usable.
   4/15). gemma-4 E4B tied on quality at 10.3 GB. Download ~3,060 MB (the vision tower included).
   Existing Lil users re-download on next launch, with the model gate's progress bar, as in July.
   **Mobile UNMEASURED**: the 8 GB floor was set on the dense model, and the Mac peak sits over the
-  4 GB mobile `memoryLimit`. An iPhone soak gates the release. The Reasoning picker returns
+  4 GB mobile `memoryLimit`. An iPhone soak gates the release. (2026-12-30: 8 GB devices are now offered Lil, at
+  a 7 GiB floor on the reported figure, still unsoaked, behind a memory check and a crash-loop breaker:
+  `MobileLilSafety.swift`, `LocalBrainCrashBreaker.swift`.) The Reasoning picker returns
   (Qwen3.5 reads `enable_thinking`). Evals: `docs/evals/2026-10-07-lil-*`, read in `docs/evals/2026-10-06-release-1-1-record.md`.
   **Lil RAM cap, signed 2026-10-09:** 5 GB of the brain's OWN peak (`BrainRun.ownPeakMemoryMB`, MiB)
   on a 16 GB Mac — `BrainTier.lilOwnPeakCapGB`, and `run_chateval.py summarise` flags a lil run over
@@ -783,3 +785,5 @@ Tables: `docs/evals/2026-12-25-lil-auditions/`.
 
 Review: Kev + claude-opus-5-6, 2026-12-25 — the 12-25 section added. Confidence 0.85 for the scores; 0.75 that the tool
 pick is the wait people feel, since the timings come from the eval suite and not from real chats.
+
+Review: Kev + claude-sonnet-5-6, 2026-12-30 — the 8 GB floor note under 10-08. Confidence 0.6: Lil there is unmeasured.

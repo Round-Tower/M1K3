@@ -31,6 +31,9 @@
 //  Review: Kev + claude-opus-5-5, 2026-10-06 — `resetPeak` / `peakMB` for the ChatEval
 //  RAM gate (peak per brain in the run document). Read-only over MLX's counter; no
 //  change to the budget itself. Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — the snapshot line also carries the process's peak footprint
+//  (`ledger_phys_footprint_peak`), for judging Lil on a phone. Budget unchanged. Confidence 0.8.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — the mobile ceiling comment said iPhones stay on Mini. Comment only.
 //
 
 import Foundation
@@ -64,8 +67,8 @@ public struct MLXMemoryBudget: Sendable, Equatable {
     }
 
     private static let companionCeilingBytes = 12 * mebibyte * 1024 // 12 GB (macOS)
-    /// iOS/visionOS ceiling: a 4-bit 4B brain + KV lives under 4 GB. iPhones stay on
-    /// Mini (no MLX footprint), so this only bites on ≥16 GB iPads / Vision Pro.
+    /// iOS/visionOS ceiling: a 4-bit 4B brain + KV lives under 4 GB. It bites on every phone
+    /// that loads Lil (the 8 GB class and up), iPads and Vision Pro.
     /// Tunable — verify against os_proc_available_memory() when the shell lands.
     private static let mobileCeilingBytes = 4 * mebibyte * 1024 // 4 GB (iOS/visionOS)
 
@@ -222,7 +225,9 @@ public struct MLXMemoryBudget: Sendable, Equatable {
         let cacheMB = snapshot.cacheMemory / mebibyte
         let peakMB = snapshot.peakMemory / mebibyte
         let footprintMB = (physicalFootprintBytes() ?? 0) / UInt64(mebibyte)
-        return "\(label) MB: active=\(activeMB) cache=\(cacheMB) peak=\(peakMB) footprint=\(footprintMB)"
+        let footprintPeakMB = (peakPhysicalFootprintBytes() ?? 0) / UInt64(mebibyte)
+        return "\(label) MB: active=\(activeMB) cache=\(cacheMB) peak=\(peakMB) footprint=\(footprintMB) "
+            + "footprintPeak=\(footprintPeakMB)"
     }
 
     /// Zero MLX's peak counter — the eval resets it before each brain loads.
@@ -242,6 +247,15 @@ public struct MLXMemoryBudget: Sendable, Equatable {
 
     /// `phys_footprint` from task_vm_info — Activity Monitor's "Memory".
     private static func physicalFootprintBytes() -> UInt64? {
+        vmInfo()?.phys_footprint
+    }
+
+    /// The highest `phys_footprint` of this process so far: what the per-app limit is judged against.
+    private static func peakPhysicalFootprintBytes() -> UInt64? {
+        vmInfo().map { UInt64(max(0, $0.ledger_phys_footprint_peak)) }
+    }
+
+    private static func vmInfo() -> task_vm_info_data_t? {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(
             MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size
@@ -252,6 +266,6 @@ public struct MLXMemoryBudget: Sendable, Equatable {
             }
         }
         guard result == KERN_SUCCESS else { return nil }
-        return info.phys_footprint
+        return info
     }
 }
