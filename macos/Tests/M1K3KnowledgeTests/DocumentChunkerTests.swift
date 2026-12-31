@@ -7,6 +7,8 @@
 //  sliding-window split with word-boundary overlap, and the maxChunks guard.
 //
 //  Signed: Kev + claude-opus-4-8, 2026-06-06, Confidence 0.9, Prior: Unknown
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 (2) — question and product-name headings stay headings. Confidence 0.85.
+//
 
 import Foundation
 @testable import M1K3Knowledge
@@ -85,6 +87,12 @@ struct DocumentChunkerTests {
         #expect(DocumentChunker.parseHeading("3 Cleaning Procedure") == "3 Cleaning Procedure")
         // A dotted number is a section number whatever follows it.
         #expect(DocumentChunker.parseHeading("3.2 pH monitoring") == "3.2 pH monitoring")
+    }
+
+    @Test("a question, or a product name that starts small, is still a heading")
+    func questionAndProductHeadings() {
+        #expect(DocumentChunker.parseHeading("3 Why does it beep?") == "3 Why does it beep?")
+        #expect(DocumentChunker.parseHeading("3 iPhone setup") == "3 iPhone setup")
     }
 
     @Test("an ingredient line stays in the body, where it is embedded")
