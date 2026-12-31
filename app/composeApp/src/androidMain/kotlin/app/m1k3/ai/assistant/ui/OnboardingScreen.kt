@@ -79,6 +79,7 @@ import app.m1k3.ai.domain.ai.M1K3Tier
 import app.m1k3.ai.domain.avatar.FaceChoice
 import app.m1k3.ai.domain.chat.AnswerStyle
 import app.m1k3.ai.domain.chat.BrainArrival
+import app.m1k3.ai.domain.ear.EarCopy
 import app.m1k3.ai.domain.tts.KokoroVoicePack
 import app.m1k3.ai.domain.tts.VoicePackState
 import org.koin.androidx.compose.koinViewModel
@@ -128,6 +129,9 @@ import org.koin.androidx.compose.koinViewModel
  * "About you" (a name, one line kept as a memory, how long answers are), all optional, and the
  * face at the top is the one picked: a picture of the fox, since the 3D one needs a loaded brain.
  * Seen on an emulator; not on a phone.
+ *
+ * Review: Kev + claude-opus-5-6, 2026-12-31 — M1K3's ears have a card under the voice's (Kev, on his Pixel: "it's not on the
+ * on-boarding screen"), on a phone whose first language they know. Confidence 0.75.
  */
 @Composable
 fun OnboardingScreen(
@@ -148,6 +152,7 @@ fun OnboardingScreen(
         onPickAnother = viewModel::onPickAnother,
         onFace = viewModel::onFacePicked,
         onVoice = viewModel::onVoiceWanted,
+        onEars = viewModel::onEarsWanted,
         onHello = viewModel::onSayHello,
         onName = viewModel::onNameTyped,
         onAbout = viewModel::onAboutTyped,
@@ -171,6 +176,7 @@ internal fun OnboardingContent(
     onName: (String) -> Unit = {},
     onAbout: (String) -> Unit = {},
     onStyle: (AnswerStyle) -> Unit = {},
+    onEars: () -> Unit = {},
 ) {
     Box(
         modifier =
@@ -245,6 +251,7 @@ internal fun OnboardingContent(
                                     state = state,
                                     onFace = onFace,
                                     onVoice = onVoice,
+                                    onEars = onEars,
                                     onHello = onHello,
                                     onName = onName,
                                     onAbout = onAbout,
@@ -386,6 +393,7 @@ private fun SetUpWhileWaiting(
     state: OnboardingUiState,
     onFace: (FaceChoice) -> Unit,
     onVoice: () -> Unit,
+    onEars: () -> Unit,
     onHello: () -> Unit,
     onName: (String) -> Unit,
     onAbout: (String) -> Unit,
@@ -442,7 +450,8 @@ private fun SetUpWhileWaiting(
         Spacer(Modifier.height(4.dp))
         AboutYou(state = state, onName = onName, onAbout = onAbout, onStyle = onStyle)
         Spacer(Modifier.height(4.dp))
-        VoiceOfferCard(state.voice, onVoice)
+        OfferCard(OnboardingVoiceOffer.TITLE, OnboardingVoiceOffer.of(state.voice, KokoroVoicePack.sizeLabel), "onboarding_voice", onVoice)
+        if (state.offerEars) OfferCard(EarCopy.TITLE, OnboardingVoiceOffer.ears(state.ears), "onboarding_ears", onEars)
         Spacer(Modifier.height(4.dp))
 
         Button(
@@ -550,13 +559,14 @@ private fun AboutYou(
     }
 }
 
-/** M1K3's own voice: the size first, then one button. Nothing is fetched until it is pressed. */
+/** M1K3's own voice, or its ears: the size first, then one button. Nothing is fetched until it is pressed. */
 @Composable
-private fun VoiceOfferCard(
-    voice: VoicePackState,
-    onVoice: () -> Unit,
+private fun OfferCard(
+    title: String,
+    offer: OnboardingVoiceOffer,
+    tag: String,
+    onWanted: () -> Unit,
 ) {
-    val offer = OnboardingVoiceOffer.of(voice, KokoroVoicePack.sizeLabel)
     val shape = RoundedCornerShape(18.dp)
     Row(
         modifier =
@@ -566,12 +576,12 @@ private fun VoiceOfferCard(
                 .background(Color.White.copy(alpha = 0.07f))
                 .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
                 .padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 12.dp)
-                .testTag("onboarding_voice"),
+                .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(OnboardingVoiceOffer.TITLE, style = MaTypography.titleMedium, color = MaColors.textPrimary())
+            Text(title, style = MaTypography.titleMedium, color = MaColors.textPrimary())
             Text(
                 text = offer.detail,
                 style = MaTypography.bodySmall,
@@ -585,7 +595,7 @@ private fun VoiceOfferCard(
                 )
             }
         }
-        offer.action?.let { label -> TextButton(onClick = feel(onClick = onVoice)) { Text(label) } }
+        offer.action?.let { label -> TextButton(onClick = feel(onClick = onWanted)) { Text(label) } }
     }
 }
 

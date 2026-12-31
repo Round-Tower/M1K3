@@ -1,5 +1,7 @@
 package app.m1k3.ai.assistant.onboarding
 
+import app.m1k3.ai.domain.ear.EarCopy
+import app.m1k3.ai.domain.ear.EarPack
 import app.m1k3.ai.domain.tts.VoicePackState
 
 /**
@@ -14,6 +16,9 @@ import app.m1k3.ai.domain.tts.VoicePackState
  * Context: Kev: "we need a proper onboarding polish pass too - especially to allow downloads so
  * M1K3 is setup nicely".
  * Confidence: 0.75. Kev has not read the wording.
+ *
+ * Review: Kev + claude-opus-5-6, 2026-12-31 — [ears] makes the same card for M1K3's ears (Kev, trying them: "it's not on the
+ * on-boarding screen"). It names the host as well as the size. Confidence 0.75: Kev has not read this wording either.
  */
 data class OnboardingVoiceOffer(
     val detail: String,
@@ -25,6 +30,14 @@ data class OnboardingVoiceOffer(
 ) {
     companion object {
         const val TITLE = "M1K3's voice"
+
+        /** The card for M1K3's ears (EarCopy.TITLE), on a phone whose language they know. */
+        fun ears(state: VoicePackState): OnboardingVoiceOffer =
+            when (state) {
+                VoicePackState.NotInstalled -> OnboardingVoiceOffer(EarCopy.SETUP, action = "Get the ears", progress = null)
+                VoicePackState.Installed -> OnboardingVoiceOffer("On this phone. They hear you without the network.", action = null, progress = null)
+                is VoicePackState.Downloading, is VoicePackState.Failed -> of(state, EarPack.sizeLabel)
+            }
 
         fun of(
             state: VoicePackState,

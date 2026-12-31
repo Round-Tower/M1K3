@@ -26,13 +26,18 @@ import app.m1k3.ai.domain.recorder.Transcripts
  * a brain switch, and loading it again would put a second brain in memory on a phone that is
  * also the home screen.
  * Confidence: 0.6. Tested against a fake brain; never asked of a real one from here.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 — told whether the person is watching, which it does not need: it is only asked
+ * when they are (EitherListener). Confidence unchanged.
  */
 class BrainListener(
     private val brain: LiveBrain,
 ) : Listener {
     override fun canListen(): Boolean = (brain.engine as? MediaCapable)?.projectorReady() == true
 
-    override suspend fun transcribe(wav: ByteArray): Result<String?> {
+    override suspend fun transcribe(
+        wav: ByteArray,
+        watched: () -> Boolean,
+    ): Result<String?> {
         val engine = brain.engine
         val ear = engine as? MediaCapable ?: return Result.failure(IllegalStateException("this brain cannot listen"))
         val said = ear.describeMedia(wav, Transcripts.PROMPT, Transcripts.MAX_TOKENS)

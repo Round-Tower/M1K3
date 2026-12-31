@@ -13,6 +13,7 @@ import kotlin.test.assertTrue
  * Context: the voice offer on the first-run screen. Kev: "we need a proper onboarding polish pass
  * too - especially to allow downloads so M1K3 is setup nicely".
  * Confidence: 0.8 on the rules; the wording is mine and unread by Kev.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 — the ears' card. Confidence unchanged.
  */
 class OnboardingVoiceOfferTest {
     private val size = "93 MB"
@@ -43,6 +44,16 @@ class OnboardingVoiceOfferTest {
         assertTrue("On this phone" in offer.detail, offer.detail)
         assertNull(offer.action)
         assertNull(offer.progress)
+    }
+
+    @Test
+    fun `the ears' card says the size, the host and what they are for, and asks for nothing once they are here`() {
+        val offer = OnboardingVoiceOffer.ears(VoicePackState.NotInstalled)
+        for (said in listOf("34 MB", "Hugging Face", "voice mode", "recordings")) assertTrue(said in offer.detail, offer.detail)
+        assertEquals("Get the ears", offer.action)
+        assertEquals(0.4f, OnboardingVoiceOffer.ears(VoicePackState.Downloading(0.4f)).progress)
+        assertEquals("Try again", OnboardingVoiceOffer.ears(VoicePackState.Failed("It stopped.")).action)
+        assertNull(OnboardingVoiceOffer.ears(VoicePackState.Installed).action)
     }
 
     @Test

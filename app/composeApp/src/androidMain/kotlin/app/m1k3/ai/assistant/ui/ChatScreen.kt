@@ -120,7 +120,6 @@ import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.assistant.design.tokens.MaRadius
 import app.m1k3.ai.assistant.design.tokens.MaSpacing
 import app.m1k3.ai.assistant.design.tokens.MaTypography
-import app.m1k3.ai.assistant.stt.AndroidSttEngine
 import app.m1k3.ai.assistant.ui.components.ChatContextBar
 import app.m1k3.ai.assistant.ui.components.ChatContextBarState
 import app.m1k3.ai.assistant.ui.components.ChatInputBar
@@ -197,12 +196,12 @@ fun ChatScreen(
     val haptics = rememberHapticFeedback()
 
     // Speech-to-Text engine
-    val sttEngine = remember { AndroidSttEngine(context) }
+    val sttEngine = rememberSpeechEngine()
     val sttState by sttEngine.state.collectFlowAsState()
     val speechOverNetwork by sttEngine.mayUseNetwork.collectFlowAsState()
 
     // Cleanup STT on dispose
-    DisposableEffect(Unit) {
+    DisposableEffect(sttEngine) {
         onDispose { sttEngine.release() }
     }
 
@@ -487,7 +486,7 @@ fun ChatScreen(
 
     // Dictation-into-the-field toggle — a DIFFERENT job from the toolbar's
     // full-screen "Voice mode" (below): this types by voice, it doesn't hold
-    // a spoken conversation. Same AndroidSttEngine instance as before.
+    // a spoken conversation. It listens with whatever rememberSpeechEngine picked.
     val dictationToggle: (() -> Unit)? =
         if (sttEngine.isAvailable()) {
             {

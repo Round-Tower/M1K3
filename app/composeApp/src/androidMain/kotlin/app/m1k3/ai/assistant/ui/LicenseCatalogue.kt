@@ -35,6 +35,9 @@ package app.m1k3.ai.assistant.ui
  *
  * Review: Kev + claude-fable-5.2, 2026-12-16 — JVector's entry is gone with the library: the memory stack that
  * used it had no caller left, and the build no longer declares it.
+ *
+ * Review: Kev + claude-opus-5-6, 2026-12-31 — tinyasr and Silero VAD (M1K3's ears, ADR 0016), read from tinyasr's LICENSE
+ * and README. Its training speech is CC BY 3.0, so it is credited too. Confidence 0.8.
  */
 
 internal enum class LicenseType { CC0, CCBY, APACHE, MIT, BSD, OFL, TERMS }
@@ -131,6 +134,15 @@ internal object LicenseCatalogue {
                             description = "M1K3's voice, with Daniel's voice file. Downloaded when you ask for it.",
                         ),
                         LicenseEntry(
+                            "tinyasr",
+                            "Apache 2.0",
+                            LicenseType.APACHE,
+                            "tinyasr contributors, Telegram Messenger",
+                            description =
+                                "M1K3's ears. Downloaded when you ask for them. " +
+                                    "Trained mostly on YODAS v3 (ESPnet, CC BY 3.0).",
+                        ),
+                        LicenseEntry(
                             "misaki British English dictionary",
                             "Apache 2.0",
                             LicenseType.APACHE,
@@ -158,6 +170,13 @@ internal object LicenseCatalogue {
                             version = "1.32.0",
                             description = "Runs M1K3's voice.",
                             catalogKey = "onnxruntime",
+                        ),
+                        LicenseEntry(
+                            "Silero VAD",
+                            "MIT",
+                            LicenseType.MIT,
+                            "Silero Team",
+                            description = "Tells speech from quiet, for M1K3's ears.",
                         ),
                     ),
             ),

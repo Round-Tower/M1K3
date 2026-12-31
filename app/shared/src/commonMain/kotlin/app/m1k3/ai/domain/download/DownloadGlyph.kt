@@ -4,7 +4,7 @@ package app.m1k3.ai.domain.download
  * What a download IS, as a person would name it: a brain's file, Big's second engine, the model
  * that finds notes by meaning, M1K3's own voice, Big's eyes and ears.
  */
-enum class DownloadKind { BRAIN, ENGINE, NOTES, VOICE, EYES }
+enum class DownloadKind { BRAIN, ENGINE, NOTES, VOICE, EYES, EARS }
 
 /** One cell of a glyph: column [x] and row [y], from the top left. */
 data class Cell(
@@ -30,6 +30,7 @@ data class Cell(
  * Signed: Kev + claude-fable-5.2, 2026-12-11. Prior: none (new file). Confidence 0.7: the rules
  * are tested; whether each picture reads as its thing at 28 to 72 dp is a person's call that had
  * not been made on a screen when this was written.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 — EARS, for the recogniser (ADR 0016). Not yet seen on a screen.
  * Context: Kev, 2026-12-11: "downloads should be handled via the user accepting them, with a nice
  * animation for each required".
  */
@@ -115,6 +116,21 @@ object DownloadGlyph {
                     "..#######..",
                     "...........",
                     "...........",
+                ),
+            // An ear: the rim, the fold inside it, the lobe.
+            DownloadKind.EARS to
+                listOf(
+                    "...#####...",
+                    "..##...##..",
+                    ".##.....##.",
+                    ".#..###..#.",
+                    ".#.##.##.#.",
+                    ".#.#...#.#.",
+                    "......##.#.",
+                    ".....##.##.",
+                    "..#..#.##..",
+                    "..##..##...",
+                    "...####....",
                 ),
         )
 
