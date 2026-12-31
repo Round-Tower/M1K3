@@ -115,7 +115,9 @@ counts still grow with the library.
 
 ## Not covered
 
-- **Whether a real iPhone has lemmas is unchecked.** The data is a system asset, not part of the OS image: a fresh
+- **One real iPhone has lemmas; others are unchecked.** An iPhone 17 Pro set to English logged `lemmas en true` on
+  31 December, five searches out of five. All five kept no passage, and all came before that
+  day's test PDF was added, so this shows the data is there, not how well the search does on a phone. The data is a system asset, not part of the OS image: a fresh
   iOS 27.2 Simulator had none, and English lemmas appeared after one `NLTagger.requestAssets(for: .english,
   tagScheme: .lemma)`. That call threw "Asset download request timed out" after six minutes and the download finished
   anyway: a 1.4 MB English lemmatiser inside a system asset of 141 MB. It did not last: after a reboot a Simulator that had had lemmas reported none with the file still on disk, and the
@@ -132,3 +134,4 @@ counts still grow with the library.
      the Simulator's lemma download. Confidence 0.75: none of it on a phone. -->
 <!-- Review: Kev + claude-sonnet-5-6, 2026-12-31 (2) — the Simulator lost lemmas again after a reboot; the fetch is not a
      proven fix. -->
+<!-- Review: Kev + claude-opus-5-6, 2026-12-31 — lemmas read off one real iPhone's log. Confidence 0.8. -->
