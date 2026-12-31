@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.m1k3.ai.assistant.chat.ChatMessage
+import app.m1k3.ai.assistant.chat.isQuietChat
 import app.m1k3.ai.assistant.chat.GenerationState
 import app.m1k3.ai.assistant.design.components.TypingIndicatorBubble
 import app.m1k3.ai.assistant.design.preview.PreviewFixtures
@@ -74,7 +75,8 @@ fun ChatMessageList(
     // were each typed after such an answer), or when a search was held back because another app wrote
     // the text (2026-12-17: ask first). A draft every time; a tool's answer is offered none.
     val worldReader = remember { ToolFilter() }
-    val lastAnswer = messages.lastOrNull()?.takeIf { !it.isUser && !isGenerating }
+    // A chat that has had the fixed crisis reply is offered nothing under an answer: no search, read or follow-up.
+    val lastAnswer = messages.lastOrNull()?.takeIf { !it.isUser && !isGenerating && !messages.isQuietChat() }
     val lastQuestion = messages.lastOrNull { it.isUser }?.text
     val canSearch = webSearchOn && onSearchWeb != null
     // Read once per answer, not on every keystroke in the composer (code review, 2026-12-15).

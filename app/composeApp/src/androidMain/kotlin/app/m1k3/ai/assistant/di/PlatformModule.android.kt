@@ -684,6 +684,15 @@ actual val platformModule =
                 conversationRepo = get<ConversationRepository>(),
                 database = get<MaDatabase>(),
                 deviceInfo = get<DeviceInfoProviderInterface>(),
+                // Whose helpline to give (CareCountry): asked at the moment, since the phone travels. No permission needed.
+                region = {
+                    val phone = context.getSystemService(android.telephony.TelephonyManager::class.java)
+                    app.m1k3.ai.domain.care.CareCountry.pick(
+                        network = runCatching { phone?.networkCountryIso }.getOrNull(),
+                        sim = runCatching { phone?.simCountryIso }.getOrNull(),
+                        setting = app.m1k3.ai.domain.care.phoneRegion(),
+                    )
+                },
                 preferences = get<PreferencesStoreInterface>(),
                 projectId = projectId,
                 memoryManager = memoryManager,

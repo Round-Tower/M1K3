@@ -10,12 +10,18 @@ on:
       - "app/**"
       - "!app/**/*.md"
       - ".github/workflows/android-ci.yml"
+      # The crisis reply's words and numbers are the Mac's: CrisisReplyMacParityTest reads these two (#1045).
+      - "macos/Sources/M1K3Chat/CrisisReply.swift"
+      - "macos/Sources/M1K3Chat/CrisisCues.swift"
   push:
     branches: [master, develop]
     paths:
       - "app/**"
       - "!app/**/*.md"
       - ".github/workflows/android-ci.yml"
+      # The crisis reply's words and numbers are the Mac's: CrisisReplyMacParityTest reads these two (#1045).
+      - "macos/Sources/M1K3Chat/CrisisReply.swift"
+      - "macos/Sources/M1K3Chat/CrisisCues.swift"
 
 permissions:
   contents: read

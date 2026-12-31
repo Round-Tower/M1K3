@@ -73,3 +73,11 @@ android {
                 .toInt()
     }
 }
+
+// CrisisReplyMacParityTest reads two of the Mac's Swift files. Named as inputs, so a change to either one alone
+// is not answered "up to date" from the last run or the build cache (#1045).
+tasks.named<Test>("jvmTest") {
+    inputs
+        .files("../../macos/Sources/M1K3Chat/CrisisReply.swift", "../../macos/Sources/M1K3Chat/CrisisCues.swift")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

@@ -96,6 +96,7 @@ class VoiceLoopControllerTest {
         speaker: FakeSpeaker,
         scope: TestScope,
         stopTurn: () -> Unit = {},
+        quietChat: () -> Boolean = { false },
         runTurn: suspend VoiceTurn.(String) -> Result<String>,
     ) = VoiceLoopController(
         stt = stt,
@@ -103,6 +104,7 @@ class VoiceLoopControllerTest {
         runTurn = runTurn,
         stopTurn = stopTurn,
         scope = scope,
+        quietChat = quietChat,
         cadence = fastCadence,
         clock = { scope.testScheduler.currentTime },
         tickMs = 50,
@@ -710,6 +712,24 @@ class VoiceLoopControllerTest {
 
         controller.exit()
         scope.advanceUntilIdle()
+    }
+
+    // Issue #1045: no "this will take a minute" ahead of the fixed words, or anywhere in a quiet chat.
+    @Test
+    fun `no long work is announced for clear words or in a quiet chat`() {
+        for ((question, quiet) in listOf("make me a web page, I want to die" to false, "write me a snake game" to true)) {
+            val scope = TestScope(StandardTestDispatcher())
+            val stt = FakeSttEngine()
+            val speaker = FakeSpeaker()
+            val landed = CompletableDeferred<String>()
+            val controller = buildController(stt, speaker, scope, quietChat = { quiet }) { Result.success(landed.await()) }
+
+            ask(controller, stt, scope, question = question)
+
+            assertEquals(emptyList(), speaker.spoken, question)
+            controller.exit()
+            scope.advanceUntilIdle()
+        }
     }
 
     // Code review, 2026-12-17: a call mid-sentence was ignored (mute works only from a listen) and the mic reopened.

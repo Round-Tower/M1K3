@@ -1,5 +1,6 @@
 package app.m1k3.ai.domain.text
 
+import app.m1k3.ai.domain.care.CrisisCues
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,6 +15,9 @@ import kotlin.test.assertTrue
  * Signed: Kev + Claude Code, 2026-12-24. Prior: none (new file).
  * Confidence: 0.85. It joins the string pieces inside each `Regex(...)` and reads `"...".toRegex()`; a pattern kept in a
  * constant of its own it does not see.
+ * Review: Kev + claude-sonnet-5-6, 2026-12-31: the crisis reply's patterns are kept in tables, so they are read from
+ * the tables themselves, also for what ICU refuses in a lookbehind. Prior: Kev + Claude Code, 2026-12-24.
+ * Only a phone proves they compile and match on Android's ICU. Confidence 0.8.
  */
 class AndroidRegexTest {
     private val triple = "\"\"\""
@@ -119,5 +123,44 @@ class AndroidRegexTest {
         val read = sources.flatMap { file -> patterns(file.readText()).map { file.name to it } }
         assertTrue(read.size > 250, "only ${read.size} patterns found: is this looking in the right place?")
         assertEquals(emptyList(), read.filter { hasBareBrace(it.second) })
+    }
+
+    /** The crisis reply's patterns, which the source scan above cannot see: they are handed to `Regex` from lists. */
+    private val carePatterns = CrisisCues.tables.flatMap { it.second } + CrisisCues.spellings.map { it.first }
+
+    /** ICU needs a lookbehind with a longest possible length: no `*`, `+` or open `{n,}` inside one. */
+    private fun unboundedLookBehind(pattern: String): Boolean =
+        Regex("""\(\?<[=!]""").findAll(pattern).any { open ->
+            var depth = 1
+            var i = open.range.last + 1
+            val inside = StringBuilder()
+            while (depth > 0) {
+                val c = pattern[i]
+                if (c == '\\') {
+                    i += 2
+                    continue
+                }
+                if (c == '(') depth++
+                if (c == ')') depth--
+                if (depth > 0) inside.append(c)
+                i++
+            }
+            Regex("""[*+]|\{\d+,\}""").containsMatchIn(inside)
+        }
+
+    @Test
+    fun `the check knows a lookbehind with no longest length`() {
+        assertTrue(unboundedLookBehind("""(?<=a+)b"""))
+        assertTrue(unboundedLookBehind("""(?<!x(a|b*))c"""))
+        assertEquals(false, unboundedLookBehind("""(?:(?<=^ )|(?<=[.!?] ))(please )*"""))
+    }
+
+    @Test
+    fun `the crisis reply's patterns are ones Android's regex engine takes`() {
+        assertTrue(carePatterns.size > 100, "only ${carePatterns.size} patterns")
+        assertEquals(emptyList(), carePatterns.filter(::hasBareBrace), "a bare brace")
+        assertEquals(emptyList(), carePatterns.filter(::unboundedLookBehind), "a lookbehind with no longest length")
+        // Java's own flags, which ICU does not have.
+        assertEquals(emptyList(), carePatterns.filter { Regex("""\(\?[a-zA-Z-]*[Udu]""").containsMatchIn(it) }, "a Java-only flag")
     }
 }

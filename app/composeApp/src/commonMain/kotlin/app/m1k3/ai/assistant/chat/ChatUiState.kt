@@ -1,6 +1,7 @@
 package app.m1k3.ai.assistant.chat
 
 // Import domain types
+import app.m1k3.ai.domain.care.CrisisReply
 import app.m1k3.ai.domain.ai.BigEngineChoice
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.chat.ChatError
@@ -262,6 +263,15 @@ val ChatUiState.shouldAutoSpeak: Boolean
             !isSpeaking &&
             generationState is GenerationState.Complete &&
             (generationState as GenerationState.Complete).finalText.isNotBlank()
+
+/**
+ * A chat that has had the fixed crisis reply ([CrisisReply]): from then on no tools, web, memory, follow-up or
+ * search chip. Known by M1K3's own words in it, so it is still one after the app is reopened.
+ *
+ * Signed (this function): Kev + claude-sonnet-5-6, 2026-12-31. Prior: Unknown (its neighbours are others' work).
+ * Confidence 0.85 (ChatScreenViewModelCrisisReplyTest).
+ */
+fun List<ChatMessage>.isQuietChat(): Boolean = CrisisReply.isOpen(filterNot { it.isUser }.map { it.text })
 
 /**
  * Single chat message in the conversation.

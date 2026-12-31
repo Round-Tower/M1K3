@@ -1,6 +1,7 @@
 package app.m1k3.ai.assistant.voice
 
 import app.m1k3.ai.assistant.utils.Logger
+import app.m1k3.ai.domain.care.CrisisReply
 import app.m1k3.ai.domain.chat.LongWork
 import app.m1k3.ai.domain.stt.SttEngine
 import app.m1k3.ai.domain.stt.SttState
@@ -81,6 +82,9 @@ interface VoiceTurn {
  * written stops it ([stopTurn]) and its late words are dropped. Code and pages are never read out: each is
  * "on screen" ([SpokenAnswer.of]), and the caption shows the words said. Kev, testing build 19: "voice does still
  * read some html tags and CSS". Confidence: 0.75, tested here; the timing wants hearing on a phone.
+ *
+ * Review: Kev + claude-sonnet-5-6, 2026-12-31: no long-work heads-up ahead of the fixed crisis reply or in a quiet
+ * chat (#1045). Prior: as above. Confidence 0.85, tested.
  */
 class VoiceLoopController(
     private val stt: SttEngine,
@@ -95,6 +99,8 @@ class VoiceLoopController(
     private val echoGraceMs: Long = 350L,
     /** The longest a welcome may keep the microphone waiting ([begin]). */
     private val welcomeCapMs: Long = 5_000L,
+    /** Whether the chat on screen is a quiet one (`isQuietChat`): nothing is announced there. */
+    private val quietChat: () -> Boolean = { false },
 ) {
     private val machine = VoiceLoopMachine()
     private val endpointer = SilenceEndpointer(cadence)
@@ -289,7 +295,8 @@ class VoiceLoopController(
                 }
             }
         // Long work (a page, a quiz, code) is said to take a minute before it starts: a minute of quiet is no hang.
-        LongWork.of(question)?.let { kind -> turn.sayEarly(LongWork.headsUp(kind)) }
+        // Nor ahead of the fixed words, or anywhere in a chat that has had them.
+        LongWork.of(question)?.takeUnless { quietChat() || CrisisReply.cue(question) != null }?.let { kind -> turn.sayEarly(LongWork.headsUp(kind)) }
         turnJob =
             scope.launch {
                 val result = turn.runTurn(question)

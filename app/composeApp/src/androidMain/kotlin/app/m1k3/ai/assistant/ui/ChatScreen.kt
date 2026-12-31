@@ -88,13 +88,17 @@ import app.m1k3.ai.assistant.avatar.foxSteering
 import app.m1k3.ai.assistant.chat.ChatMessage
 import app.m1k3.ai.assistant.chat.ChatScreenViewModel
 import app.m1k3.ai.assistant.chat.ContextWindowState
+import app.m1k3.ai.assistant.chat.ChatSurface
 import app.m1k3.ai.assistant.chat.EngineState
+import app.m1k3.ai.assistant.chat.chatSurface
 import app.m1k3.ai.assistant.chat.GenerationState
 import app.m1k3.ai.assistant.chat.ModelDownloadState
 import app.m1k3.ai.assistant.chat.brainArrival
 import app.m1k3.ai.assistant.chat.collectAsState
 import app.m1k3.ai.assistant.chat.isGenerating
 import app.m1k3.ai.assistant.chat.isInputEnabled
+import app.m1k3.ai.assistant.chat.isQuietChat
+import app.m1k3.ai.assistant.chat.leftByBrainChange
 import app.m1k3.ai.assistant.chat.isReady
 import app.m1k3.ai.assistant.chat.toEmoji
 import app.m1k3.ai.assistant.chat.toUserMessage
@@ -161,6 +165,11 @@ import androidx.compose.runtime.collectAsState as collectFlowAsState
  * - Compose UI layout
  * - Event delegation to ViewModel
  * - Avatar state synchronization
+ *
+ * Review: Kev + claude-sonnet-5-6, 2026-12-31: no bright face, success buzz or long-work permission ask in a quiet
+ * chat (#1045). Prior: Unknown. Confidence 0.6: not seen on a screen.
+ * Review: Kev + claude-sonnet-5-6, 2026-12-31: a failed brain no longer covers a quiet chat or strands an ask from
+ * Home ([chatSurface]); no new-chat warning for a quiet chat. Confidence 0.6: the screen is not seen.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -255,6 +264,8 @@ fun ChatScreen(
         if (uiState.generationState !is GenerationState.Thinking || lastAsk == null) return@LaunchedEffect
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return@LaunchedEffect
         if (app.m1k3.ai.domain.chat.LongWork.of(lastAsk) == null) return@LaunchedEffect
+        // No ask to be told about long work after clear words, or in a quiet chat.
+        if (app.m1k3.ai.domain.care.CrisisReply.cue(lastAsk) != null || uiState.messages.isQuietChat()) return@LaunchedEffect
         val granted =
             androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -264,6 +275,10 @@ fun ChatScreen(
         runCatching { askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
             .onSuccess { asked.edit().putBoolean(ASKED_NOTIFICATIONS, true).apply() }
     }
+
+    // No bright face and no success buzz in a chat that has had the fixed crisis reply (the Mac's rule).
+    // Kev + claude-sonnet-5-6, 2026-12-31. Prior: Unknown. Confidence 0.6: not seen on a screen.
+    val quiet = uiState.messages.isQuietChat()
 
     // Sync avatar with generation state + haptics on state transitions
     if (avatarVM != null) {
@@ -283,15 +298,17 @@ fun ChatScreen(
                     val detection =
                         EmotionDetector
                             .detectEmotion(genState.partialText)
-                    if (detection.confidence > 0.3f) {
+                    if (!quiet && detection.confidence > 0.3f) {
                         avatarVM.setEmotion(detection.emotion, detection.intensity)
                     }
                 }
 
                 is GenerationState.Complete -> {
-                    haptics.success()
-                    avatarVM.processMessage(genState.finalText, isUserMessage = false)
-                    kotlinx.coroutines.delay(2000)
+                    if (!quiet) {
+                        haptics.success()
+                        avatarVM.processMessage(genState.finalText, isUserMessage = false)
+                        kotlinx.coroutines.delay(2000)
+                    }
                     // An answer being read aloud keeps its face talking; the effect on [audible] settles it after.
                     if (!heardNow.value) avatarVM.returnToIdle()
                 }
@@ -311,7 +328,7 @@ fun ChatScreen(
         LaunchedEffect(uiState.generationState) {
             when (uiState.generationState) {
                 is GenerationState.Complete -> {
-                    haptics.success()
+                    if (!quiet) haptics.success()
                 }
 
                 is GenerationState.Failed -> {
@@ -342,9 +359,17 @@ fun ChatScreen(
         }
     }
 
-    // Engine failed overlay — shown when model is missing or corrupt
+    // Shared text (ACTION_SEND) and asks from M1K3 Home, whenever they arrive: the chat is
+    // often already open when one does (it used to be read once, at first composition).
+    // Above the screen below that returns early: clear words from Home are read and answered with no brain.
+    val pendingText by MainActivity.sharedText.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingText) {
+        if (pendingText != null) MainActivity.consumeSharedText()?.let { viewModel.sendSharedText(it, MainActivity.consumeTurnFacts(), ownWords = MainActivity.consumeOwnWords()) }
+    }
+
+    // Engine failed overlay — shown when model is missing or corrupt, never over the fixed crisis reply (chatSurface)
     val engineState = uiState.engineState
-    if (engineState is EngineState.Failed) {
+    if (engineState is EngineState.Failed && chatSurface(engineState, uiState.messages) == ChatSurface.NEEDS_BRAIN) {
         androidx.compose.foundation.layout.Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
@@ -383,8 +408,9 @@ fun ChatScreen(
     }
 
     // Initialize AI engine
+    // Not a retry of a load that failed: that is the person's button.
     LaunchedEffect(Unit) {
-        viewModel.initializeEngine()
+        if (viewModel.uiState.value.engineState !is EngineState.Failed) viewModel.initializeEngine()
     }
 
     // Look and listen: from the eye above, or from M1K3 Home's Look button.
@@ -404,13 +430,6 @@ fun ChatScreen(
             onOpenSettings = onNavigateToSettings,
             bigEngine = uiState.bigEngine,
         )
-    }
-
-    // Shared text (ACTION_SEND) and asks from M1K3 Home, whenever they arrive: the chat is
-    // often already open when one does (it used to be read once, at first composition).
-    val pendingText by MainActivity.sharedText.collectAsStateWithLifecycle()
-    LaunchedEffect(pendingText) {
-        if (pendingText != null) MainActivity.consumeSharedText()?.let { viewModel.sendSharedText(it, MainActivity.consumeTurnFacts(), ownWords = MainActivity.consumeOwnWords()) }
     }
 
     // Stick-to-bottom: true when the last visible item is one of the last
@@ -816,6 +835,26 @@ fun ChatScreen(
                         show = offeringAssistant,
                         modifier = Modifier.padding(horizontal = MaSpacing.lg).padding(bottom = MaSpacing.sm),
                     )
+                    // A quiet chat is drawn though no brain would load: why, and the way to try again, are said here.
+                    (engineState as? EngineState.Failed)?.let { failed ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = MaSpacing.lg),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = failed.error.toUserMessage(),
+                                style = MaTypography.bodySmall,
+                                color = MaColors.textMuted(),
+                                textAlign = TextAlign.Center,
+                            )
+                            androidx.compose.material3.TextButton(
+                                onClick = feel { viewModel.retryEngineInit() },
+                                modifier = Modifier.testTag("brain_retry"),
+                            ) {
+                                Text(if (viewModel.retryLoadsWithoutFetching()) "Try again" else "Download again")
+                            }
+                        }
+                    }
                     BrainChip(
                         current = uiState.currentModel,
                         engine = uiState.bigEngine,
@@ -828,7 +867,7 @@ fun ChatScreen(
                         // Only with a ready brain and nothing generating: a switch while one
                         // is still loading would load a second model beside it.
                         enabled = uiState.isInputEnabled,
-                        hasChat = !preConversation,
+                        hasChat = leftByBrainChange(uiState.messages),
                         // With a transcript on screen the row under the face is hidden, so
                         // the download or wake-up is said here instead.
                         status =
