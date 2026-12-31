@@ -7,7 +7,9 @@ name: Dependency freshness
 # "📦 Dependency freshness" issue's body current. It comments only when the count of
 # constraint-capped packages rises, so the issue stays quiet unless something new is stuck.
 # An incomplete report (any failed GitHub fetch) exits 4 and fails the job — the issue is
-# never overwritten with a report that would read "nothing behind".
+# never overwritten with a report that would read "nothing behind". The log names each failed
+# fetch. One upstream we can't read in full (more tags than the walk reads, a repository that
+# is gone) is a line under "Could not fully check", not a failed run (#746).
 #
 # SECURITY: keep GH_TOKEN = github.token. The body quotes third-party release notes (as inert
 # code spans), and events made with GITHUB_TOKEN never trigger other workflows — a PAT or App
@@ -56,7 +58,14 @@ jobs:
             gh issue create --title "$title" --label dep-freshness --body-file "$RUNNER_TEMP/body.md"
             exit 0
           fi
-          capped_before=$(gh issue view "$number" --json body --jq .body | count); capped_before=${capped_before:-0}
+          # Only a complete report is a baseline. The failure step below can be what opened this
+          # issue: its note has no count and an INCOMPLETE table can undercount, so against either
+          # one "rose from 0 to N" would be a comment about nothing.
+          before=$(gh issue view "$number" --json body --jq .body | sed -n 1p)
+          case "$before" in
+            Generated*) capped_before=$(printf '%s\n' "$before" | count); capped_before=${capped_before:-0} ;;
+            *) capped_before=$capped_now ;;
+          esac
           gh issue edit "$number" --body-file "$RUNNER_TEMP/body.md"
           if [ "$capped_now" -gt "$capped_before" ]; then
             gh issue comment "$number" --body "Capped packages rose from $capped_before to $capped_now — see the table above."
@@ -64,14 +73,36 @@ jobs:
 
       - name: Note a failed run on the rolling issue
         # A red scheduled run only emails the workflow's last editor; say it where people look.
-        # Exit 4 (an incomplete report) lands here too — the body was deliberately NOT overwritten.
-        # Known gaps (accepted): a failure before the issue first exists says nothing (the red
-        # run is the only signal), and an outage that lasts weeks comments once a week.
+        # Exit 4 (an incomplete report) lands here too — a good table is never overwritten: an
+        # open issue gets a comment. With NO open issue the note used to go nowhere (#746: #500
+        # closed on 10-10 and twelve failed Mondays told nobody), so this opens the rolling issue
+        # instead; the next good run finds it by label and author and writes the table over it.
+        # The body is the script's own INCOMPLETE report when it wrote one (line 1 says so and
+        # still carries the count; "Fetches that failed" names each fetch), else just the run link.
+        # Known gap (accepted): an outage that lasts weeks comments once a week.
+        # Run for real against a stand-in gh in macos/tools/ci/test_dep_freshness.py.
         if: failure()
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GH_REPO: ${{ github.repository }} # a failed checkout leaves gh no repository to infer
         run: |
           number=$(gh issue list --state open --label dep-freshness --author "app/github-actions" \
             --json number --jq '.[0].number // empty')
-          [ -n "$number" ] || exit 0
-          gh issue comment "$number" --body "⚠️ This week's freshness run failed or was incomplete (a GitHub fetch errored), so the table above may be stale. Run: $RUN_URL"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "⚠️ This week's freshness run failed or was incomplete (a GitHub fetch errored), so the table above may be stale. If a fetch errored, the run's log names it. Run: $RUN_URL"
+            exit 0
+          fi
+          report="$RUNNER_TEMP/body.md"
+          note="$RUNNER_TEMP/failed.md"
+          first=""
+          [ -s "$report" ] && first=$(sed -n 1p "$report")
+          case "$first" in
+            "⚠️ INCOMPLETE"*)
+              { cat "$report"; printf '\n⚠️ This run failed, so rows above may read current when they are not. Run: %s\n' "$RUN_URL"; } > "$note" ;;
+            *)
+              printf '⚠️ The weekly freshness run failed before it could post a report, so there is no table here yet. Run: %s\n' "$RUN_URL" > "$note" ;;
+          esac
+          # The label almost always exists already; if this call hiccups, still post. A label
+          # that is really missing fails the create below, loudly.
+          gh label create dep-freshness --color BFD4F2 --description "Weekly dependency freshness report" --force >/dev/null || true
+          gh issue create --title "📦 Dependency freshness" --label dep-freshness --body-file "$note"
