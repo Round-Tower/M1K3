@@ -48,4 +48,5 @@ the network (`SpeechWhere`). [What was measured](../evals/2026-12-31-ears/README
 ## Signed
 
 Kev + claude-opus-5-6, 2026-12-31. Prior: none (new file). Confidence 0.75. The app's own classes wrote down recorded speech on
-Kev's Pixel 9a (`EarOnDeviceTest`). Nobody has yet spoken to it through M1K3.
+Kev's Pixel 9a (`EarOnDeviceTest`). Kev then spoke to it there, 2026-12-31:
+"worked very well over music and chat".

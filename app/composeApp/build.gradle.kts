@@ -176,9 +176,14 @@ android {
     ndkVersion = libs.versions.ndk.get()
 
     defaultConfig {
+        // Review: Kev + claude-opus-5-6, 2026-12-31 — -Pm1k3.idSuffix, refused for a bundle. Confidence 0.9: both tried.
         // -Pm1k3.idSuffix=.try gives a local build its own id, to sit beside the store's on a phone (2026-12-31).
         // Never for a store build: tools/play builds without it.
-        applicationId = "app.m1k3" + (findProperty("m1k3.idSuffix") as String? ?: "")
+        val idSuffix = findProperty("m1k3.idSuffix") as String? ?: ""
+        require(idSuffix.isEmpty() || gradle.startParameter.taskNames.none { "bundle" in it.lowercase() }) {
+            "m1k3.idSuffix is for a local build beside the store's: a bundle never carries it"
+        }
+        applicationId = "app.m1k3$idSuffix"
         minSdk =
             libs.versions.android.minSdk
                 .get()

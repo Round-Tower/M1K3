@@ -69,6 +69,7 @@ private val logger = Logger.withTag("RecorderCard")
  * (ADR 0016). Confidence 0.6: the order of states is the recorder's and tested; the screen-off half is the phone's to show.
  * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — awake from the start, not from the end of the recording; and up
  * for an older recording being written down, as a short service. Both seen on an emulator (Android 16). Confidence 0.65.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (the PR's review) — a second start is watched even if the first has just ended.
  */
 class RecorderService : Service() {
     private val recorder: Recorder by inject()
@@ -111,7 +112,8 @@ class RecorderService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (watching == null) {
+        // A second start can reach a service whose first work has ended and which has not gone yet: it is watched too.
+        if (watching?.isActive != true) {
             watching =
                 scope.launch {
                     // The recording ends, is put away, and then may be written down: the card stays for all of it, so the

@@ -55,7 +55,8 @@ interface Hearing {
  * Confidence: 0.75. The life of the models is tested against a fake; EarOnDeviceTest ran
  * it on Kev's Pixel 9a with the real files.
  * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — a recording's pieces wait while somebody is speaking, which
- * had pushed a live listen behind. Confidence unchanged.
+ * had pushed a live listen behind; unpacked files a crash left are cleared. Kev spoke to it on his Pixel: "worked very well
+ * over music and chat". Confidence 0.85.
  */
 class Ear(
     /** The recogniser's file and the speech-or-quiet file, gzipped; null when they are not on the phone. */
@@ -183,6 +184,8 @@ class Ear(
 
     private fun open(): Long {
         val (recogniser, speechOrQuiet) = checkNotNull(files()) { "the files are not on this phone" }
+        // What an opening the app died in the middle of left behind: nothing else clears this folder.
+        scratch.deleteRecursively()
         scratch.mkdirs()
         val asr = File(scratch, "recogniser.tzf")
         val vad = File(scratch, "speech-or-quiet.onnx")

@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
 
 /**
  * Signed: Kev + claude-opus-5-6, 2026-12-31. Prior: none (new file). Confidence 0.8: the native side is a fake here.
- * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — a recording waits for a speaker.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — a recording waits for a speaker, and a crash's leavings are cleared.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EarTest {
@@ -101,6 +101,15 @@ class EarTest {
             ear.whole(ShortArray(4), "es")
             assertEquals("words/quiet", native.unpacked)
             assertEquals(listOf("open", "whole es 3", "whole es 4"), native.calls)
+            assertEquals(emptyList(), scratch.list().orEmpty().toList())
+        }
+
+    @Test
+    fun `what a crash left unpacked is cleared at the next opening`() =
+        runTest {
+            scratch.mkdirs()
+            File(scratch, "half-unpacked.tzf").writeText("left behind")
+            ear(FakeNative()).whole(ShortArray(1), "en")
             assertEquals(emptyList(), scratch.list().orEmpty().toList())
         }
 
