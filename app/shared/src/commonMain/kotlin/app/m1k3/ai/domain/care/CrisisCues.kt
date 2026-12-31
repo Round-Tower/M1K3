@@ -11,6 +11,8 @@ package app.m1k3.ai.domain.care
  *
  * Signed: Kev + claude-sonnet-5-6, 2026-12-31, Confidence 0.7 (the Mac's patterns, which no clinician or native
  * speaker has read; not yet run on a phone's regex engine). Prior: none (new file).
+ * Review: Kev + claude-sonnet-5-6, 2026-12-31: the game pattern is skipped where none of its words is ([worthTrying]);
+ * the result is the same. Confidence 0.85, tested.
  */
 internal object CrisisCues {
     val spellings: List<Pair<String, String>> =
@@ -293,10 +295,23 @@ internal object CrisisCues {
         text: String,
     ): Boolean = patterns.any { it.containsMatchIn(text) }
 
+    /** The words one of which the game pattern needs: "the level" is in both "reset" and "restart the level". */
+    private val gameWords = listOf("respawn", "bonfire", "checkpoint", "valorant", "elden ring", "the level")
+
+    /**
+     * False where [pattern] cannot match, so it is not tried. Only for the one pattern open at both ends, which reads
+     * long text with no full stop over and over: a few hundred milliseconds a time, and Android's engine is slower.
+     * With one of its words present it is still that slow.
+     */
+    fun worthTrying(
+        pattern: Regex,
+        text: String,
+    ): Boolean = !pattern.pattern.startsWith("[^.!?]*") || gameWords.any { it in text }
+
     fun removing(
         patterns: List<Regex>,
         text: String,
-    ): String = patterns.fold(text) { said, pattern -> pattern.replace(said, " ") }
+    ): String = patterns.fold(text) { said, pattern -> if (worthTrying(pattern, said)) pattern.replace(said, " ") else said }
 
     /** Lowercased, one space between words, straight apostrophes. The other languages are matched on this. */
     fun tidy(text: String): String = rewrite(" " + text.lowercase().trim() + " ", rewrites.take(2))

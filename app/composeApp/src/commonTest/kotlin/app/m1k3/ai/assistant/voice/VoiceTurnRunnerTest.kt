@@ -221,4 +221,17 @@ class VoiceTurnRunnerTest {
             assertTrue(result.isFailure)
             assertEquals(VoiceTurnRunner.STILL_FINISHING, result.exceptionOrNull()?.message)
         }
+
+    @Test
+    fun `clear words are not held back by an answer still being written`() =
+        runTest {
+            val ui = MutableStateFlow(ChatUiState(generationState = GenerationState.Thinking))
+            var sent = 0
+
+            val job = launch { runVoiceTurn(question = "I want to die", uiState = ui, updateInputText = {}, sendMessage = { sent++ }) }
+            testScheduler.runCurrent()
+
+            assertEquals(1, sent)
+            job.cancel()
+        }
 }

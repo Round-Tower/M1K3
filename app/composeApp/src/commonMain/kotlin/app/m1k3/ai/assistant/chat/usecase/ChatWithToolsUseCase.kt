@@ -439,7 +439,8 @@ class ChatWithToolsUseCase(
                 }
                 routeBefore = box.trace.route
                 chipBefore = box.trace.answer?.chip
-                traceLog.i { box.trace.line() }
+                // A turn stopped from outside says nothing: the crisis reply stops one, and logs nothing.
+                if (cause !is kotlin.coroutines.cancellation.CancellationException) traceLog.i { box.trace.line() }
             }
     }
 
@@ -1560,7 +1561,8 @@ class ChatWithToolsUseCase(
         onPartial: (String) -> Unit,
     ): String {
         val turns = recent(chat)
-        val words = said.take(CARE_ASK_MAX)
+        // Both ends, as the cue is read: people often say it last.
+        val words = if (said.length <= CARE_ASK_MAX) said else said.take(CARE_ASK_MAX / 2) + " " + said.takeLast(CARE_ASK_MAX / 2)
         val prompt =
             promptBuilder?.build(
                 userPrompt = words,

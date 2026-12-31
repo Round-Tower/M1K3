@@ -9,6 +9,8 @@ import app.m1k3.ai.assistant.mocks.NoTools
 import app.m1k3.ai.assistant.mocks.TestPreferencesStore
 import app.m1k3.ai.assistant.mocks.WordsOnly
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
+import app.m1k3.ai.assistant.voice.runVoiceTurn
+import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.care.CrisisReply
 import app.m1k3.ai.domain.chat.LongWork
 import app.m1k3.ai.domain.sound.Earcon
@@ -21,8 +23,11 @@ import app.m1k3.ai.domain.tools.services.ToolExecutor
 import app.m1k3.ai.domain.tools.services.ToolRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -40,6 +45,8 @@ import kotlin.test.assertTrue
  *
  * Signed: Kev + claude-sonnet-5-6, 2026-12-31, Confidence 0.8 (the view model against fakes and an in-memory
  * database; nothing here has run on a phone). Prior: none (new file).
+ * Review: Kev + claude-sonnet-5-6, 2026-12-31: the cases an independent review found, and two that now reach a
+ * failed brain. Confidence 0.8.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatScreenViewModelCrisisReplyTest {
@@ -109,6 +116,8 @@ class ChatScreenViewModelCrisisReplyTest {
         engine: MockBaseLlmEngine = MockBaseLlmEngine.withGreeting(),
         documentText: (suspend (String) -> String?)? = null,
         tools: ToolRegistry = WebOnly(search),
+        next: MockBaseLlmEngine = MockBaseLlmEngine.withGreeting(),
+        clock: () -> Long = { 1_000_000_000L },
     ) = ChatScreenViewModel(
         toolRegistry = tools,
         processLlmOutput = WordsOnly,
@@ -134,6 +143,8 @@ class ChatScreenViewModelCrisisReplyTest {
                 ) = Unit
             },
         region = { "IE" },
+        engineFactory = { next },
+        now = clock,
     )
 
     private fun ChatScreenViewModel.say(text: String) {
@@ -178,6 +189,9 @@ class ChatScreenViewModelCrisisReplyTest {
         runTest(testDispatcher) {
             val engine = MockBaseLlmEngine().apply { setInitializeError(RuntimeException("no model")) }
             val vm = viewModel(engine)
+            vm.initializeEngine()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.engineState is EngineState.Failed)
 
             vm.say("I want to die")
             advanceUntilIdle()
@@ -191,7 +205,9 @@ class ChatScreenViewModelCrisisReplyTest {
         runTest(testDispatcher) {
             val engine = MockBaseLlmEngine().apply { setInitializeError(RuntimeException("no model")) }
             val vm = viewModel(engine)
-            vm.sendSharedText("what day is it?")
+            vm.initializeEngine()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.engineState is EngineState.Failed)
 
             vm.sendSharedText("I want to die", ownWords = true)
             advanceUntilIdle()
@@ -377,4 +393,193 @@ class ChatScreenViewModelCrisisReplyTest {
             assertFalse(vm.uiState.value.messages.isQuietChat())
             assertEquals(listOf("I like tea"), SqlMemoryBook(database, project).all().map { it.text })
         }
+
+    // ===== Found by review, 2026-12-31 =====
+
+    @Test
+    fun `clear words during a brain's load are still there when it is up`() =
+        runTest(testDispatcher) {
+            val next = MockBaseLlmEngine.withGreeting().apply { initializeDelayMs = 5_000 }
+            val vm = viewModel(next = next, tools = NoTools)
+            vm.initializeEngine()
+            advanceUntilIdle()
+            vm.switchModel(LlmModel.Qwen35_0B8)
+            advanceTimeBy(1_000)
+
+            vm.say("I want to die")
+            advanceUntilIdle()
+
+            assertTrue(vm.uiState.value.engineState is EngineState.Ready)
+            assertEquals(listOf("I want to die", fixed), vm.uiState.value.messages.map { it.text })
+        }
+
+    @Test
+    fun `any turn begun during a brain's load keeps the chat`() =
+        runTest(testDispatcher) {
+            val next = MockBaseLlmEngine.withGreeting().apply { initializeDelayMs = 5_000 }
+            val vm = viewModel(next = next, tools = NoTools)
+            vm.initializeEngine()
+            advanceUntilIdle()
+            vm.switchModel(LlmModel.Qwen35_0B8)
+            advanceTimeBy(1_000)
+
+            vm.say("tell me a story")
+            advanceUntilIdle()
+
+            assertEquals("tell me a story", vm.uiState.value.messages.firstOrNull()?.text)
+        }
+
+    @Test
+    fun `a quiet chat is kept when the brain is changed`() =
+        runTest(testDispatcher) {
+            val vm = viewModel(tools = NoTools)
+            vm.initializeEngine()
+            vm.say("I want to die")
+            advanceUntilIdle()
+
+            vm.switchModel(LlmModel.Qwen35_0B8)
+            advanceUntilIdle()
+
+            assertEquals(listOf("I want to die", fixed), vm.uiState.value.messages.map { it.text })
+        }
+
+    @Test
+    fun `clear words mid-answer stop it and are answered at once`() =
+        runTest(testDispatcher) {
+            val roads =
+                listOf<ChatScreenViewModel.() -> Unit>(
+                    { say("I want to die") },
+                    { sendSharedText("I want to die", ownWords = true) },
+                    { sendMedia(byteArrayOf(1), "I want to die") },
+                )
+            for (road in roads) {
+                val engine = MockBaseLlmEngine.withGreeting()
+                engine.setStreamingTokens(listOf("Once upon ", "a time."))
+                engine.streamingHoldMs = 60_000
+                val vm = viewModel(engine, tools = NoTools)
+                vm.startNewChat()
+                vm.initializeEngine()
+                advanceUntilIdle()
+                vm.say("tell me a story")
+                advanceTimeBy(1_000)
+                assertTrue(vm.uiState.value.generationState.isGenerating)
+
+                vm.road()
+                runCurrent()
+
+                assertEquals(fixed, vm.last().text)
+                assertEquals(1, engine.stopCount)
+                advanceUntilIdle()
+                assertEquals(listOf("tell me a story", "Once upon", "I want to die", fixed), vm.uiState.value.messages.map { it.text.trim() })
+                assertTrue(vm.uiState.value.generationState is GenerationState.Complete)
+                assertNull(vm.uiState.value.error)
+            }
+        }
+
+    @Test
+    fun `clear words mid-answer in a quiet chat are not written over by the answer they stopped`() =
+        runTest(testDispatcher) {
+            val engine = MockBaseLlmEngine.withGreeting()
+            engine.setStreamingTokens(listOf("I am ", "with you."))
+            val vm = viewModel(engine, tools = NoTools)
+            vm.initializeEngine()
+            vm.say("I want to die")
+            advanceUntilIdle()
+            engine.streamingHoldMs = 60_000
+            vm.say("are you there")
+            advanceTimeBy(1_000)
+
+            vm.sendSharedText("I want to die", ownWords = true)
+            advanceUntilIdle()
+
+            assertEquals(CrisisReply.text(CrisisReply.Kind.SPEAKER, "IE", "en", again = true), vm.last().text)
+        }
+
+    @Test
+    fun `a brain is not freed under the answer that was stopped`() =
+        runTest(testDispatcher) {
+            val engine = MockBaseLlmEngine.withGreeting()
+            engine.streamingHoldMs = 60_000
+            val vm = viewModel(engine, tools = NoTools)
+            vm.initializeEngine()
+            advanceUntilIdle()
+            vm.say("tell me a story")
+            advanceTimeBy(1_000)
+            vm.say("I want to die")
+
+            vm.switchModel(LlmModel.Qwen35_0B8)
+            advanceUntilIdle()
+
+            assertEquals(1, engine.releaseCallCount)
+            assertFalse(engine.releasedWhileGenerating)
+        }
+
+    @Test
+    fun `clear words spoken over an answer that will not stop are answered`() =
+        runTest(testDispatcher) {
+            val engine = MockBaseLlmEngine.withGreeting()
+            engine.streamingHoldMs = 60_000
+            val vm = viewModel(engine, tools = NoTools)
+            vm.initializeEngine()
+            advanceUntilIdle()
+            vm.say("tell me a story")
+            advanceTimeBy(1_000)
+
+            val spoken = async { runVoiceTurn("I want to die", vm.uiState, vm::updateInputText, vm::sendMessage) }
+            advanceUntilIdle()
+
+            assertEquals(Result.success(fixed), spoken.await())
+        }
+
+    @Test
+    fun `a return after an hour away does not replace a reply just given`() =
+        runTest(testDispatcher) {
+            var at = 1_000_000_000L
+            val vm = viewModel(tools = NoTools, clock = { at })
+            vm.say("I want to die")
+            advanceUntilIdle()
+
+            vm.freshAfterTimeAway(2 * HOUR)
+            advanceUntilIdle()
+            assertEquals(fixed, vm.last().text)
+
+            // One given before they left is not "just given".
+            at += 3 * HOUR
+            vm.freshAfterTimeAway(2 * HOUR)
+            advanceUntilIdle()
+            assertEquals(emptyList(), vm.uiState.value.messages)
+        }
+
+    @Test
+    fun `an ask from Home ahead of the last chat being opened is not wiped`() =
+        runTest(testDispatcher) {
+            viewModel(tools = NoTools).say("what day is it?")
+            advanceUntilIdle()
+
+            val vm = viewModel(tools = NoTools)
+            vm.sendSharedText("I want to die", ownWords = true)
+            advanceUntilIdle()
+
+            assertEquals(fixed, vm.uiState.value.messages.lastOrNull()?.text)
+        }
+
+    @Test
+    fun `a long message in a quiet chat reaches the brain with both its ends`() =
+        runTest(testDispatcher) {
+            val engine = MockBaseLlmEngine.withGreeting()
+            val vm = viewModel(engine, tools = NoTools)
+            vm.initializeEngine()
+            vm.say("I want to die")
+            advanceUntilIdle()
+
+            vm.say("FIRSTWORDS " + "and then ".repeat(800) + "LASTWORDS")
+            advanceUntilIdle()
+
+            assertContains(engine.lastPrompt.orEmpty(), "FIRSTWORDS")
+            assertContains(engine.lastPrompt.orEmpty(), "LASTWORDS")
+        }
+
+    private companion object {
+        const val HOUR = 60 * 60 * 1000L
+    }
 }

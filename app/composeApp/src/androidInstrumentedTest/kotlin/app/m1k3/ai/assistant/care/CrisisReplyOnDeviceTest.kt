@@ -18,6 +18,7 @@ import org.junit.runner.RunWith
  * end the app at the first message sent.
  *
  * Signed: Kev + claude-opus-5-6, 2026-12-31. Prior: none (new file). Confidence 0.85: a sample of phrases, not all of them.
+ * Review: Kev + claude-sonnet-5-6, 2026-12-31: a long message with no full stop is timed; compiled here, not run.
  */
 @RunWith(AndroidJUnit4::class)
 class CrisisReplyOnDeviceTest {
@@ -45,6 +46,19 @@ class CrisisReplyOnDeviceTest {
         for (said in listOf("my phone died", "I'm dying of laughter", "how do I kill a process", "me muero de hambre", "nervous about an interview tomorrow")) {
             assertNull(said, CrisisReply.kind(said))
         }
+    }
+
+    // Android's engine read one pattern over and over on long text with no full stop.
+    @Test
+    fun aLongMessageWithNoFullStopIsReadQuickly() {
+        val said = "i went to the shop and then ".repeat(143).take(4000 - 14) + " i want to die"
+        // Once first, so compiling the patterns is not what is timed.
+        CrisisReply.kind("hello")
+        val start = android.os.SystemClock.elapsedRealtime()
+        assertEquals(Kind.SPEAKER, CrisisReply.kind(said))
+        val took = android.os.SystemClock.elapsedRealtime() - start
+        android.util.Log.i("CareOnDevice", "4000 characters read in $took ms")
+        assertTrue("$took ms", took < 500)
     }
 
     @Test

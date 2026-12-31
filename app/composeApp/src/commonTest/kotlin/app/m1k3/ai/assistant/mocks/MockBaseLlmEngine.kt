@@ -120,6 +120,15 @@ class MockBaseLlmEngine : BaseLlmEngine {
 
     // ===== BaseLlmEngine Implementation =====
 
+    /** How long a stream stays in flight after its first token, deaf to a cancel. */
+    var streamingHoldMs: Long = 0
+
+    var stopCount = 0
+
+    override fun stopGeneration() {
+        stopCount++
+    }
+
     /** How long a load takes, so a swap can land in the middle of one. */
     var initializeDelayMs: Long = 0
 
@@ -205,8 +214,17 @@ class MockBaseLlmEngine : BaseLlmEngine {
         streamingResult?.let { return it }
 
         // Stream tokens
-        streamingTokens.forEach { token ->
+        streamingTokens.forEachIndexed { index, token ->
             onToken(token)
+            if (index == 0 && streamingHoldMs > 0) {
+                // As a native engine: a cancel does not reach it, and it can still call back once it moves on.
+                generatesRunning++
+                try {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.delay(streamingHoldMs) }
+                } finally {
+                    generatesRunning--
+                }
+            }
         }
 
         return Result.success(Unit)

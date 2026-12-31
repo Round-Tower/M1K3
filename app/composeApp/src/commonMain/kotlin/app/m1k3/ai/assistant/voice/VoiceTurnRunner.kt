@@ -4,6 +4,7 @@ import app.m1k3.ai.assistant.chat.ChatUiState
 import app.m1k3.ai.assistant.chat.GenerationState
 import app.m1k3.ai.assistant.chat.isGenerating
 import app.m1k3.ai.assistant.chat.toUserMessage
+import app.m1k3.ai.domain.care.CrisisReply
 import app.m1k3.ai.domain.voice.SpokenAnswer
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -27,6 +28,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * Review: Kev + claude-opus-5.5, 2026-12-17 — the early sentence and the wait for a stopped answer (above).
  * Prior: Unknown. Confidence: 0.8, tested with a bare flow.
+ *
+ * Review: Kev + claude-sonnet-5-6, 2026-12-31: clear words for the fixed crisis reply are never given up on (#1045).
+ * Prior: as above. Confidence 0.85, tested against the view model and a fake engine.
  */
 suspend fun runVoiceTurn(
     question: String,
@@ -36,8 +40,11 @@ suspend fun runVoiceTurn(
     early: (String) -> Unit = {},
 ): Result<String> {
     // A question sent into a running answer is dropped by the chat, and its wait would never end (code review).
-    withTimeoutOrNull(VoiceTurnRunner.STOP_WAIT_MS) { uiState.first { !it.generationState.isGenerating } }
-        ?: return Result.failure(VoiceTurnFailure(VoiceTurnRunner.STILL_FINISHING))
+    // Except clear words about dying or self-harm, which the chat takes at once and stops the answer for itself.
+    if (uiState.value.generationState.isGenerating && CrisisReply.cue(question) == null) {
+        withTimeoutOrNull(VoiceTurnRunner.STOP_WAIT_MS) { uiState.first { !it.generationState.isGenerating } }
+            ?: return Result.failure(VoiceTurnFailure(VoiceTurnRunner.STILL_FINISHING))
+    }
     val startCount = uiState.value.messages.size
     updateInputText(question)
     sendMessage()

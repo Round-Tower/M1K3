@@ -88,7 +88,9 @@ import app.m1k3.ai.assistant.avatar.foxSteering
 import app.m1k3.ai.assistant.chat.ChatMessage
 import app.m1k3.ai.assistant.chat.ChatScreenViewModel
 import app.m1k3.ai.assistant.chat.ContextWindowState
+import app.m1k3.ai.assistant.chat.ChatSurface
 import app.m1k3.ai.assistant.chat.EngineState
+import app.m1k3.ai.assistant.chat.chatSurface
 import app.m1k3.ai.assistant.chat.GenerationState
 import app.m1k3.ai.assistant.chat.ModelDownloadState
 import app.m1k3.ai.assistant.chat.brainArrival
@@ -166,6 +168,8 @@ import androidx.compose.runtime.collectAsState as collectFlowAsState
  *
  * Review: Kev + claude-sonnet-5-6, 2026-12-31: no bright face, success buzz or long-work permission ask in a quiet
  * chat (#1045). Prior: Unknown. Confidence 0.6: not seen on a screen.
+ * Review: Kev + claude-sonnet-5-6, 2026-12-31: a failed brain no longer covers a quiet chat or strands an ask from
+ * Home ([chatSurface]). Confidence 0.6: the screen is not seen.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -355,9 +359,17 @@ fun ChatScreen(
         }
     }
 
-    // Engine failed overlay — shown when model is missing or corrupt
+    // Shared text (ACTION_SEND) and asks from M1K3 Home, whenever they arrive: the chat is
+    // often already open when one does (it used to be read once, at first composition).
+    // Above the screen below that returns early: clear words from Home are read and answered with no brain.
+    val pendingText by MainActivity.sharedText.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingText) {
+        if (pendingText != null) MainActivity.consumeSharedText()?.let { viewModel.sendSharedText(it, MainActivity.consumeTurnFacts(), ownWords = MainActivity.consumeOwnWords()) }
+    }
+
+    // Engine failed overlay — shown when model is missing or corrupt, never over the fixed crisis reply (chatSurface)
     val engineState = uiState.engineState
-    if (engineState is EngineState.Failed) {
+    if (engineState is EngineState.Failed && chatSurface(engineState, uiState.messages) == ChatSurface.NEEDS_BRAIN) {
         androidx.compose.foundation.layout.Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
@@ -396,8 +408,9 @@ fun ChatScreen(
     }
 
     // Initialize AI engine
+    // Not a retry of a load that failed: that is the person's button.
     LaunchedEffect(Unit) {
-        viewModel.initializeEngine()
+        if (viewModel.uiState.value.engineState !is EngineState.Failed) viewModel.initializeEngine()
     }
 
     // Look and listen: from the eye above, or from M1K3 Home's Look button.
@@ -417,13 +430,6 @@ fun ChatScreen(
             onOpenSettings = onNavigateToSettings,
             bigEngine = uiState.bigEngine,
         )
-    }
-
-    // Shared text (ACTION_SEND) and asks from M1K3 Home, whenever they arrive: the chat is
-    // often already open when one does (it used to be read once, at first composition).
-    val pendingText by MainActivity.sharedText.collectAsStateWithLifecycle()
-    LaunchedEffect(pendingText) {
-        if (pendingText != null) MainActivity.consumeSharedText()?.let { viewModel.sendSharedText(it, MainActivity.consumeTurnFacts(), ownWords = MainActivity.consumeOwnWords()) }
     }
 
     // Stick-to-bottom: true when the last visible item is one of the last
@@ -829,6 +835,26 @@ fun ChatScreen(
                         show = offeringAssistant,
                         modifier = Modifier.padding(horizontal = MaSpacing.lg).padding(bottom = MaSpacing.sm),
                     )
+                    // A quiet chat is drawn though no brain would load: why, and the way to try again, are said here.
+                    (engineState as? EngineState.Failed)?.let { failed ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = MaSpacing.lg),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = failed.error.toUserMessage(),
+                                style = MaTypography.bodySmall,
+                                color = MaColors.textMuted(),
+                                textAlign = TextAlign.Center,
+                            )
+                            androidx.compose.material3.TextButton(
+                                onClick = feel { viewModel.retryEngineInit() },
+                                modifier = Modifier.testTag("brain_retry"),
+                            ) {
+                                Text(if (viewModel.retryLoadsWithoutFetching()) "Try again" else "Download again")
+                            }
+                        }
+                    }
                     BrainChip(
                         current = uiState.currentModel,
                         engine = uiState.bigEngine,

@@ -71,7 +71,12 @@ import app.m1k3.ai.domain.read.ReadSource
 import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.domain.usecases.chat.LlmOutputProcessor
 import app.m1k3.ai.domain.voice.SpokenAnswer
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import app.m1k3.ai.domain.chat.FollowUp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -110,6 +115,9 @@ private val logger = Logger.withTag("ChatScreenViewModel")
  *
  * Review: Kev + claude-sonnet-5-6, 2026-12-31: the fixed crisis reply comes before every turn, and the chat after it
  * is quiet (#1045; the section "The crisis reply"). Prior: Unknown (the class note is unsigned). Confidence 0.75.
+ * Review: Kev + claude-sonnet-5-6, 2026-12-31 (after an independent review): the reply waits for nothing, stops a
+ * running answer, and survives a brain switch, a return after time away and failing storage. Confidence 0.8, tested
+ * against fakes; not run on a phone.
  */
 class ChatScreenViewModel(
     private var aiEngine: BaseLlmEngine,
@@ -317,6 +325,18 @@ class ChatScreenViewModel(
     // Above init, and it has to be: the last chat can be opened inside the constructor (the main dispatcher
     // runs it at once), and a property declared further down is still null then.
     private val hello: Greeter = greeter ?: greeterOnThisPhone(preferences)
+
+    // Above init too: a turn may arrive before the last chat is opened.
+
+    /** How many turns have been put on screen: what a brain switch or the opening of the last chat must not wipe. */
+    private var turnsBegun = 0
+
+    /** The coroutine writing the answer on screen, and those told to stop that the engine has not let go of yet. */
+    private var answering: Job? = null
+    private val stoppedAnswers = mutableListOf<Job>()
+
+    /** When the fixed crisis reply was last given ([now]). */
+    private var replyGivenAt: Long? = null
 
     /** The day [ChatUiState.greeting] was worked out for (`Greeter.day`). */
     private var greetingDay: Long? = null
@@ -625,11 +645,14 @@ class ChatScreenViewModel(
         stopSpeaking()
         val line = WebGrounding.readAsk(url)
         viewModelScope.launch {
+            answering = coroutineContext[Job]
             try {
                 val userMessage = ChatMessage(text = line, isUser = true, timestamp = Clock.System.now().toEpochMilliseconds())
                 _uiState.update { it.copy(messages = it.messages + userMessage, generationState = GenerationState.Thinking, error = null) }
                 recordMessage(line, "user", 0, conversationId = chatForNewTurn())
                 generateResponseWithTools(line, read = PageAsk(url = url, question = question))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logger.e(e) { "Failed to read a page" }
                 val error = ChatError.fromException(e)
@@ -751,12 +774,18 @@ class ChatScreenViewModel(
         fromComposer: Boolean,
     ) {
         if (inputText.isBlank()) return
+        // Read once a turn, and before anything can turn it away: clear words stop an answer to be heard.
+        CrisisReply.cue(inputText)?.let {
+            replyNow(inputText, it, fromComposer)
+            return
+        }
         if (_uiState.value.generationState.isGenerating) return
         claimEngine()
         // A new question silences the answer still being read: the person has moved on.
         stopSpeaking()
 
         viewModelScope.launch {
+            answering = coroutineContext[Job]
             try {
                 // Clear input and add user message
                 val userMessage =
@@ -776,9 +805,8 @@ class ChatScreenViewModel(
                 }
 
                 // Record user message
-                val cue = CrisisReply.cue(inputText)
-                recordMessage(inputText, "user", 0, conversationId = chatForNewTurn(), untitledAs = cue?.let { QUIET_TITLE })
-                val long = LongWork.of(inputText).takeUnless { cue != null || _uiState.value.messages.isQuietChat() }
+                recordMessage(inputText, "user", 0, conversationId = chatForNewTurn())
+                val long = LongWork.of(inputText).takeUnless { _uiState.value.messages.isQuietChat() }
                 val ticking = if (long != null) workingSounds() else null
                 if (long != null) backgroundWork?.started(long)
 
@@ -786,18 +814,21 @@ class ChatScreenViewModel(
                 try {
                     // Voice draws no chip and has no way to put a document down: there a question is a plain turn.
                     val reading = _uiState.value.reading?.takeUnless { voiceModeActive }
-                    // Clear words come before the document; in a quiet chat a read of one is still a read, as on the Mac.
+                    // In a quiet chat a read of a document is still a read, as on the Mac.
                     when {
-                        reading != null && cue == null -> answerFromDocument(inputText, reading)
-                        !answeredWithCare(inputText, ownWords = true) -> generateResponse(inputText)
+                        reading != null -> answerFromDocument(inputText, reading)
+                        !answeredQuietly(inputText) -> generateResponse(inputText)
                     }
                 } finally {
                     ticking?.cancel()
                     if (long != null) {
-                        val answer = (_uiState.value.generationState as? GenerationState.Complete)?.finalText
+                        // One that was stopped for other words did not land: what is complete now is not it.
+                        val answer = (_uiState.value.generationState as? GenerationState.Complete)?.finalText?.takeIf { coroutineContext.isActive }
                         backgroundWork?.finished(long, landed = answer != null && LongWork.landed(long, answer))
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logger.e(e) { "Failed to send message" }
                 val error = ChatError.fromException(e)
@@ -1249,6 +1280,7 @@ class ChatScreenViewModel(
         // From here a brain IS loading, so a wait for a file is over whatever fetch started it.
         // Cleared before the launch: the next tap must already find a load it has to wait for.
         brainAwaitsFile = false
+        val begunBefore = turnsBegun
         loadBrain {
             try {
                 // A download can finish while a turn is decoding, and release() takes no engine
@@ -1257,6 +1289,8 @@ class ChatScreenViewModel(
                 _uiState.first { !it.generationState.isGenerating }
                 // Nor under a follow-up, which is no turn: given up, and waited for.
                 followUpJob?.cancelAndJoin()
+                // Nor under an answer told to stop that the engine is still writing.
+                stoppedAnswers.toList().forEach { it.join() }
                 logger.i { "Switching model to ${model.displayName}" }
                 _uiState.update {
                     it.copy(
@@ -1283,7 +1317,9 @@ class ChatScreenViewModel(
                         // A new brain starts a new chat; the one it leaves is kept (History). The
                         // chat is reset BEFORE the brain is called ready: an ask waiting on "ready"
                         // would otherwise put its question in the old chat and its answer in a new one.
-                        if (!keepChat) {
+                        // Decided now, not when the switch was asked for: something may have been said while the
+                        // brain loaded, and the fixed crisis reply is never wiped.
+                        if (!keepChat && turnsBegun == begunBefore && !_uiState.value.messages.isQuietChat()) {
                             currentConversationId = null
                             showMessagesOf(null)
                         } else {
@@ -1337,8 +1373,9 @@ class ChatScreenViewModel(
         val trimmed = text.trim()
         if (trimmed.isBlank()) return
         // Their own clear words wait for no brain and no queue; another app's text is not their words.
-        if (ownWords && CrisisReply.cue(trimmed) != null) {
-            answerAtOnce(trimmed)
+        val cue = if (ownWords) CrisisReply.cue(trimmed) else null
+        if (cue != null) {
+            replyNow(trimmed, cue, fromComposer = false)
             return
         }
         claimEngine()
@@ -1385,8 +1422,8 @@ class ChatScreenViewModel(
         kind: MediaKind = MediaKind.IMAGE,
     ) {
         // The words asked beside a picture or a sound: clear ones are answered, and the media is dropped.
-        if (CrisisReply.cue(question) != null) {
-            answerAtOnce(question.trim())
+        CrisisReply.cue(question)?.let {
+            replyNow(question.trim(), it, fromComposer = false)
             return
         }
         if (media.isEmpty()) return
@@ -1399,6 +1436,8 @@ class ChatScreenViewModel(
                             (it.engineState is EngineState.Ready && !it.generationState.isGenerating)
                     }
                 claimEngine()
+                answering = coroutineContext[Job]
+                val turn = coroutineContext[Job]
                 val eyes = (aiEngine as? MediaCapable)?.takeIf { it.projectorReady() }
                 if (ready.engineState !is EngineState.Ready || eyes == null) {
                     val why =
@@ -1434,6 +1473,8 @@ class ChatScreenViewModel(
                                 MediaPrompts
                                     .ask(kind, question),
                         ) { piece ->
+                            // The engine may still be calling after the answer was stopped for other words.
+                            if (turn?.isActive == false) return@describeMedia
                             tokenCount++
                             heard.append(piece)
                             val soFar = cleanFormatTokens(heard.toString())
@@ -1443,9 +1484,12 @@ class ChatScreenViewModel(
                                 state.copy(messages = messages, generationState = GenerationState.Streaming(partialText = soFar, tokenCount = tokenCount))
                             }
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         Result.failure(e)
                     }
+                coroutineContext.ensureActive()
                 result
                     .onSuccess { said ->
                         val finalText = PersonaLeakGuard.guarded(cleanFormatTokens(said.text))
@@ -1488,8 +1532,9 @@ class ChatScreenViewModel(
                 error = null,
             )
         }
+        answering = currentCoroutineContext()[Job]
         recordMessage(trimmed, "user", 0, conversationId = chatForNewTurn())
-        if (!answeredWithCare(trimmed, ownWords)) generateResponse(trimmed, turnFacts, ownWords)
+        if (!answeredQuietly(trimmed)) generateResponse(trimmed, turnFacts, ownWords)
     }
 
     // ===== The crisis reply =====
@@ -1499,42 +1544,78 @@ class ChatScreenViewModel(
     // Signed (this section, and its calls above): Kev + claude-sonnet-5-6, 2026-12-31. Prior: Unknown (the rest of
     // this file is others' work). Confidence 0.75 (ChatScreenViewModelCrisisReplyTest; not run on a phone).
 
-    /** Clear words that came by a road with its own waiting: answered as soon as no answer is being written. */
-    private fun answerAtOnce(said: String) {
+    /**
+     * The fixed reply, on screen before anything else can get in its way: no brain, queue, answer still being written
+     * or storage is waited for, and nothing here suspends. It is written down afterwards, if it can be.
+     */
+    private fun replyNow(
+        said: String,
+        cue: CrisisReply.Cue,
+        fromComposer: Boolean,
+    ) {
+        stopAnswering()
         claimEngine()
-        viewModelScope.launch {
-            _uiState.first { !it.generationState.isGenerating }
-            stopSpeaking()
-            val userMessage = ChatMessage(text = said, isUser = true, timestamp = Clock.System.now().toEpochMilliseconds())
-            _uiState.update { it.copy(messages = it.messages + userMessage, generationState = GenerationState.Thinking, error = null) }
-            recordMessage(said, "user", 0, conversationId = chatForNewTurn(), untitledAs = QUIET_TITLE)
-            answeredWithCare(said, ownWords = true)
+        stopSpeaking()
+        val open = CrisisReply.isOpen(_uiState.value.messages.filterNot { it.isUser }.map { it.text })
+        val words = CrisisReply.text(cue.kind, runCatching { region() }.getOrNull(), cue.language, again = open)
+        val at = Clock.System.now().toEpochMilliseconds()
+        replyGivenAt = now()
+        turnsBegun++
+        _uiState.update {
+            it.copy(
+                inputText = if (fromComposer) "" else it.inputText,
+                messages = it.messages + ChatMessage(text = said, isUser = true, timestamp = at) + ChatMessage(text = words, isUser = false, timestamp = at),
+                generationState = GenerationState.Complete(finalText = words, stats = GenerationStats.of(0, 0)),
+                toolState = ToolState(),
+                error = null,
+            )
+        }
+        try {
+            val chat = chatForNewTurn()
+            recordMessage(said, "user", 0, conversationId = chat, untitledAs = QUIET_TITLE, unlogged = true)
+            recordMessage(words, "assistant", 0, conversationId = chat, unlogged = true)
+        } catch (e: Exception) {
+            // Not kept, and not logged: the words are on screen, which is what matters.
+        }
+        // No sound and no follow-up; it is still read aloud for someone who asked for that.
+        loadAutoVoiceReplyPreference()
+        if (!voiceModeActive) autoSpeakIfEnabled()
+    }
+
+    /**
+     * Stops the answer being written so that other words can be answered now. Its coroutine is cancelled, so nothing
+     * of it lands afterwards; what it had written stays in the chat.
+     */
+    private fun stopAnswering() {
+        if (!_uiState.value.generationState.isGenerating) return
+        answering?.let { job ->
+            job.cancel()
+            stoppedAnswers += job
+            job.invokeOnCompletion { stoppedAnswers -= job }
+        }
+        aiEngine.stopGeneration()
+        val cut = _uiState.value.messages.lastOrNull()?.takeIf { !it.isUser } ?: return
+        if (cut.text.isBlank()) {
+            _uiState.update { it.copy(messages = it.messages.dropLast(1)) }
+        } else {
+            recordMessage(cut.text, "assistant", 0, ragSources = cut.ragSources, conversationId = turnConversationId, unlogged = true)
         }
     }
 
     /**
-     * Answers the turn whose message is last on screen, if it is one for care. Clear words ([ownWords] only) get the
-     * fixed words; anything else in a chat that has had them is listened to. False: an ordinary turn.
+     * A later message of a quiet chat, whose question is last on screen. False: the chat is an ordinary one.
      */
-    private suspend fun answeredWithCare(
-        said: String,
-        ownWords: Boolean,
-    ): Boolean {
-        val open = CrisisReply.openLanguage(_uiState.value.messages.filterNot { it.isUser }.map { it.text })
-        val cue = if (ownWords) CrisisReply.cue(said) else null
-        if (cue == null && open == null) return false
+    private suspend fun answeredQuietly(said: String): Boolean {
+        val language = CrisisReply.openLanguage(_uiState.value.messages.filterNot { it.isUser }.map { it.text }) ?: return false
         val before = _uiState.value.messages.dropLast(1)
         // Seen to start before it is seen to end, like any turn (voice mode waits for both).
         kotlinx.coroutines.yield()
         _uiState.update {
             it.copy(messages = it.messages + ChatMessage(text = "", isUser = false, timestamp = Clock.System.now().toEpochMilliseconds()), toolState = ToolState())
         }
-        val words =
-            if (cue != null) {
-                CrisisReply.text(cue.kind, region(), cue.language, again = open != null)
-            } else {
-                listened(said, before, open!!)
-            }
+        val words = listened(said, before, language)
+        // Stopped for other words while the brain was on it: an engine can come back normally all the same.
+        currentCoroutineContext().ensureActive()
         _uiState.update {
             it.copy(
                 messages = it.messages.withLastSaying(words),
@@ -1543,7 +1624,6 @@ class ChatScreenViewModel(
             )
         }
         recordMessage(content = words, role = "assistant", tokens = 0, conversationId = turnConversationId)
-        // No sound and no follow-up; an answer is still read aloud for someone who asked for that.
         loadAutoVoiceReplyPreference()
         if (!voiceModeActive) autoSpeakIfEnabled()
         return true
@@ -1564,7 +1644,10 @@ class ChatScreenViewModel(
         val answer =
             if (_uiState.value.engineState is EngineState.Ready) {
                 val chat = before.filterNot { it.isStatusMessage || it.isError }.map { ChatHistory.Turn(fromUser = it.isUser, text = it.text) }
+                val turn = currentCoroutineContext()[Job]
                 chatWithTools.listen(said, chat) { soFar ->
+                    // The engine may still be calling after the answer was stopped for other words.
+                    if (turn?.isActive == false) return@listen
                     _uiState.update {
                         it.copy(
                             messages = it.messages.withLastSaying(soFar),
@@ -1753,6 +1836,8 @@ class ChatScreenViewModel(
                 val fresh = TimeAway.opensFresh(lastSaidAt, at)
                 if (fresh) logger.i { "The last chat was ${(at - lastSaidAt!!) / 60_000} min ago: opening a new one" }
                 val open = last?.takeUnless { fresh }
+                // Something said before this ran (an ask that opened the app) stays on screen.
+                if (turnsBegun > 0) return@launch
                 currentConversationId = open?.id
                 showMessagesOf(open?.id)
             } catch (e: Exception) {
@@ -1911,6 +1996,8 @@ class ChatScreenViewModel(
         if (currentConversationId == null || voiceModeActive) return
         if (_uiState.value.generationState.isGenerating) return
         if (!TimeAway.awayLongEnough(awayMs)) return
+        // A fixed crisis reply given since they left is not replaced by a new chat.
+        if (replyGivenAt?.let { now() - it < awayMs } == true) return
         logger.i { "Back after ${awayMs / 60_000} min away: a new chat" }
         startNewChat()
     }
@@ -1978,6 +2065,7 @@ class ChatScreenViewModel(
         // No tool runs in a quiet chat, not even one that was waiting for this yes.
         if (lastUserMessage != null && !_uiState.value.messages.isQuietChat()) {
             viewModelScope.launch {
+                answering = coroutineContext[Job]
                 generateResponseWithTools(lastUserMessage.text)
             }
         }
@@ -2261,6 +2349,8 @@ class ChatScreenViewModel(
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             handleGenerationFailure(e)
         }
@@ -2408,6 +2498,7 @@ class ChatScreenViewModel(
      * message, never before; one deleted behind the chat's back is replaced, not written under.
      */
     private fun chatForNewTurn(): Long {
+        turnsBegun++
         val open = currentConversationId?.takeIf { conversationRepo.getConversationById(it) != null }
         val chat = open ?: conversationRepo.createConversation(projectId = projectId, title = UNTITLED_CONVERSATION_TITLE)
         currentConversationId = chat
@@ -2425,6 +2516,8 @@ class ChatScreenViewModel(
         conversationId: Long?,
         /** The title a chat with none yet takes, in place of its first words. */
         untitledAs: String? = null,
+        /** The crisis reply's turns log nothing, a failure included. */
+        unlogged: Boolean = false,
     ) {
         viewModelScope.launch {
             try {
@@ -2464,7 +2557,7 @@ class ChatScreenViewModel(
                     }
                 }
             } catch (e: Exception) {
-                logger.w(e) { "Failed to record message" }
+                if (!unlogged) logger.w(e) { "Failed to record message" }
             }
         }
     }

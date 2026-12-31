@@ -5,6 +5,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 /**
  * One source for the words and the numbers: the Mac's two Swift files are read here, and Kotlin that differs
@@ -12,6 +13,9 @@ import kotlin.test.assertEquals
  *
  * Left behind on purpose, and so not compared: the brain's pick (`judgeInstructions`, `judgePrompt`, `verdict`)
  * and `feelingInstructions`. How the Swift matches and fills in is not read either; `CrisisReplyTest` holds that.
+ *
+ * Review: Kev + claude-sonnet-5-6, 2026-12-31 (after an independent review): tables are matched by name, and a field
+ * of the numbers table in a shape not read here fails.
  *
  * Signed: Kev + claude-sonnet-5-6, 2026-12-31, Confidence 0.75 (a reader of these two files' shape, not of Swift:
  * a new shape on the Mac fails here rather than passing). Prior: none (new file).
@@ -92,24 +96,34 @@ class CrisisReplyMacParityTest {
         return at + marker.length
     }
 
-    /** Every `compile([...])` in the file, in order, with the names `translatedOther` builds its patterns from. */
-    private fun swiftTables(): List<List<String>> {
+    /**
+     * Every `compile([...])` in the file under the name it is declared by (and its language), with the names
+     * `translatedOther` builds its patterns from.
+     */
+    private fun swiftTables(): Map<String, List<String>> {
         val names = mutableMapOf<String, String>()
         for (name in listOf("word", "de", "fr", "es", "pt", "itself")) {
             val line = Regex("""\n\s*let $name = (.*)""").find(cues)!!.groupValues[1]
             names[name] = value(line, names)
         }
-        return Regex("""compile\(\[""")
-            .findAll(cues)
-            .map { call -> items(cues, call.range.last + 1).map { value(it, names) } }
-            .toList()
+        val calls = Regex("""compile\(\[""").findAll(cues).toList()
+        val tables =
+            calls.associate { call ->
+                val before = cues.substring(0, call.range.first)
+                val table = Regex("""static let (\w+)""").findAll(before).last().groupValues[1]
+                val language = Regex("""\("(\w\w)", $""").find(before)?.groupValues?.get(1)
+                listOfNotNull(table, language).joinToString(" ") to items(cues, call.range.last + 1).map { value(it, names) }
+            }
+        assertEquals(calls.size, tables.size, "two tables were read under one name")
+        return tables
     }
 
     @Test
     fun `the patterns are the Mac's`() {
         val mac = swiftTables()
-        assertEquals(mac.size, CrisisCues.tables.size, "a table was added or taken away")
-        CrisisCues.tables.zip(mac).forEach { (ours, theirs) -> assertEquals(theirs, ours.second, ours.first) }
+        val ours = CrisisCues.tables.toMap()
+        assertEquals(mac.keys, ours.keys, "a table was added, taken away or renamed")
+        mac.forEach { (name, patterns) -> assertEquals(patterns, ours[name], name) }
     }
 
     @Test
@@ -135,18 +149,31 @@ class CrisisReplyMacParityTest {
     @Test
     fun `the numbers are the Mac's`() {
         val start = after(reply, "private static let lines: [String: Line] = [")
-        val mac =
-            items(reply, start).associate { entry ->
-                val region = entry.substringAfter('"').substringBefore('"')
-                val name = Regex("""name: "([^"]*)"""").find(entry)?.groupValues?.get(1)
-                val call = Regex("""call: "([^"]*)"""").find(entry)!!.groupValues[1]
-                val text = Regex("""text: \((nil|"[^"]*"), "([^"]*)"\)""").find(entry)?.let {
-                    it.groupValues[1].takeIf { word -> word != "nil" }?.trim('"') to it.groupValues[2]
-                }
-                val emergency = Regex("""emergency: \[([^\]]*)\]""").find(entry)!!.groupValues[1].split(",").map { it.trim().trim('"') }
-                region to CrisisReply.Line(name, call, text, emergency)
-            }
+        val mac = items(reply, start).associate(::lineOf)
         assertEquals(mac, CrisisReply.lines)
+    }
+
+    /** One entry of the Mac's table of numbers. A field this cannot read fails, rather than reading as absent. */
+    private fun lineOf(entry: String): Pair<String, CrisisReply.Line> {
+        val labels = Regex("""(\w+):""").findAll(entry.replace(Regex(""""(?:[^"\\]|\\.)*""""), "\"\"")).map { it.groupValues[1] }.toSet()
+        check((labels - setOf("name", "call", "text", "emergency")).isEmpty()) { "a field not read here: $entry" }
+
+        fun read(
+            field: String,
+            shape: String,
+        ): MatchResult? {
+            if (field !in labels) return null
+            return checkNotNull(Regex(shape).find(entry)) { "$field is written some other way: $entry" }
+        }
+        val region = entry.substringAfter('"').substringBefore('"')
+        val name = read("name", """name: "([^"]*)"""")?.groupValues?.get(1)
+        val call = checkNotNull(read("call", """call: "([^"]*)"""")).groupValues[1]
+        val text =
+            read("text", """text: \((nil|"[^"]*"), "([^"]*)"\)""")?.let {
+                it.groupValues[1].takeIf { word -> word != "nil" }?.trim('"') to it.groupValues[2]
+            }
+        val emergency = checkNotNull(read("emergency", """emergency: \[([^\]]*)\]""")).groupValues[1].split(",").map { it.trim().trim('"') }
+        return region to CrisisReply.Line(name, call, text, emergency)
     }
 
     private fun phrases(start: Int): CrisisReply.Phrases {
@@ -250,5 +277,13 @@ class CrisisReplyMacParityTest {
                 // HostPlatform.noun says "device" on every phone and tablet.
                 .replace("\\(HostPlatform.noun)", "device")
         assertEquals(joined, CrisisReply.gentleInstructions)
+    }
+
+    @Test
+    fun `a field the reader does not understand fails rather than passing`() {
+        assertEquals("XX", lineOf("\"XX\": Line(name: \"A\", call: \"1\", emergency: [\"2\"])").first)
+        assertFailsWith<IllegalStateException> { lineOf("\"XX\": Line(call: \"1\", text: theText, emergency: [\"2\"])") }
+        assertFailsWith<IllegalStateException> { lineOf("\"XX\": Line(name: theName, call: \"1\", emergency: [\"2\"])") }
+        assertFailsWith<IllegalStateException> { lineOf("\"XX\": Line(call: \"1\", chat: \"x\", emergency: [\"2\"])") }
     }
 }
