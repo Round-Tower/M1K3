@@ -9,6 +9,8 @@
 //  Signed: Kev + claude-opus-5.5, 2026-10-12, Confidence 0.85. Prior: none (new file).
 //  Review: Kev + claude-opus-5.5, 2026-10-15 (pre-push review fold) — pins: the disk is checked before iOS hears the
 //  download succeeded. Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — the put-off moved into `putOffLoad` (it now has three callers);
+//  the pin follows it. Confidence 0.85.
 //  Review: claude-opus-5-5, 2026-11-20 — byte counts via the one localised formatter; pins compare or assert structure. Confidence 0.75.
 //
 
@@ -130,7 +132,9 @@ struct ContinuedDownloadWiringScanTests {
         let warm = core.components(separatedBy: "private func warmSelectedBrain()").dropFirst().first ?? ""
         let gate = try #require(warm.components(separatedBy: "guard ContinuedDownload.loadsNow(").dropFirst().first)
         let away = try #require(gate.components(separatedBy: "return").first)
-        #expect(away.contains("loadOwedInFront = true"))
+        #expect(away.contains("putOffLoad("))
+        let putOff = try #require(core.components(separatedBy: "private func putOffLoad(").dropFirst().first)
+        #expect(putOff.prefix(300).contains("loadOwedInFront = true"))
         let clearedAt = try #require(warm.range(of: "loadOwedInFront = false"))
         let queuedAt = try #require(warm.range(of: "warmQueue.enqueue"))
         #expect(clearedAt.lowerBound < queuedAt.lowerBound, "a new warm starts owing nothing")

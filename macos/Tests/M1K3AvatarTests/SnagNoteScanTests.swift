@@ -17,6 +17,8 @@
 //  Review: Kev + claude-opus-5.5, 2026-10-30 — pins the banner out of the window's sizing and the root's floor at
 //  chatDetail's 520 (the overflow Kev found on the Mac check). Confidence 0.65.
 //  Review: claude-opus-5-6, 2026-12-26 — pins the note beside the mark in both shells. Confidence 0.65.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — the phone builds AppCore with the unclosed session, and `willTerminate` is the
+//  second clean end. Confidence 0.65.
 //
 
 import Foundation
@@ -135,12 +137,15 @@ struct SnagNoteScanTests {
         #expect(app[active.upperBound...].prefix(120).contains("markSessionActive()"))
         let boot = try Self.body(of: "boot", in: app)
         let live = try #require(boot.range(of: "UIApplication.shared.applicationState == .active"))
-        let build = try #require(boot.range(of: "AppCore()"))
+        let build = try #require(boot.range(of: "AppCore(lastSession:"))
         #expect(live.lowerBound < build.lowerBound, "marked before the heavy build; a background launch waits")
         #expect(boot.contains("noteUncleanExit(openedAt:"), "a mark found before the core existed is handed over")
         let mark = try Self.body(of: "markSessionActive", in: app)
         #expect(mark.contains("sessionGuard.begin()"))
-        #expect(app.components(separatedBy: "sessionGuard.end()").count == 2, "nothing else clears the mark")
+        // The background and a termination (a swipe from the switcher), and nothing else.
+        #expect(app.components(separatedBy: "sessionGuard.end()").count == 3, "nothing else clears the mark")
+        let terminate = try #require(app.range(of: "UIApplication.willTerminateNotification"))
+        #expect(app[terminate.upperBound...].prefix(120).contains("sessionGuard.end()"))
         let core = try Self.code("M1K3iOSApp/AppCore+Snag.swift")
         try Self.expectInertOnlyWhenAsked(core)
         #expect(core.contains("reviewLedger.recordCrash(at:"))

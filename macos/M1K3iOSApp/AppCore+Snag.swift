@@ -24,6 +24,8 @@
 //  trap, the brain report when a brain keeps failing (the A13 phones on Pocket). Confidence 0.85.
 //  Review: claude-opus-5-6, 2026-12-26 — `sessionMoment` feeds the note beside the mark; the snag report carries it
 //  with the device model, and the sheet's sentence names both. Confidence 0.8 (a device kill is still owed).
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — the moment carries the on-device brain at work (`localBrainUse`),
+//  for the Lil crash breaker. Confidence 0.75.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `exchangeDraft` and `feedbackDraft` join the snag and brain reports on the one sheet. Verify on the phone.
 //
 
@@ -80,7 +82,8 @@ extension AppCore {
                 loading: brainLoad.isActive
             ),
             inVoiceMode: isVoiceModeActive,
-            brain: SessionMoment.brainLabel(answeringBrainName, privateCloudPicked: privateCloudArming.isOn)
+            brain: SessionMoment.brainLabel(answeringBrainName, privateCloudPicked: privateCloudArming.isOn),
+            localBrain: localBrainUse
         )
     }
 

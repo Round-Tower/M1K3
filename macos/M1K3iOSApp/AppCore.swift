@@ -18,8 +18,8 @@
 //  Voice-first mode is wired as of 2026-07-29 (AppCore+Voice: the shared
 //  VoiceLoopController over AppleSpeechTranscriber + AVSpeechProvider).
 //  NOT wired (Phase B+, device/runtime-gated): the in-app MCP server, call
-//  intelligence, Kokoro TTS, WhisperKit. The mobile ladder tops out at Lil
-//  (BrainTier.recommended(platform: .mobile)) — iPhones stay on Mini.
+//  intelligence, WhisperKit. The mobile ladder tops out at Lil
+//  (BrainTier.recommended(platform: .mobile)): recommended from 16 GB, offered from the 8 GB class.
 //
 //  Signed: Kev + claude-opus-4-8, 2026-07-06, Confidence 0.75 (compile-verified
 //  for iOS/visionOS; on-device RUN is the Phase-B verify-owed — MLX needs Metal,
@@ -250,6 +250,12 @@
 //  1.6.2 (#934). Also `readout`: which answer is being read, for its Stop. Confidence 0.85.
 //  Review: Kev + antigravity, 2026-12-27 — #721 forwards distillation titles, PhotoMemory `onRemember`,
 //  and BrainServe/remember beats to `avatar` on iOS/visionOS. Confidence 0.8 (mobile CI build + verify-on-device).
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — Lil on 8 GB devices: the restore starts on Mini after a session that
+//  ended with Lil at work, the warm checks memory before loading it, and the floor's note states box figures
+//  (AppCore+LilSafety). Confidence 0.6: Simulator-built only; a load, a refusal and a kill on a device are owed.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 (review fold) — one load at a time, followed until it ends (`loads`);
+//  the app is looked at again after the memory check; the launch follows `LilLaunch`; the M1K3 voice waits for
+//  Lil on 8 GB. Confidence 0.65: device-owed.
 
 import AVFoundation
 #if os(iOS)
@@ -392,7 +398,7 @@ final class AppCore {
 
     /// The single inference slot the responder holds. Re-pointed on brain switch
     /// (Mini = AFM, Lil = MLX) so the transcript is preserved across a swap.
-    private let activeProvider: SwappableInferenceProvider
+    let activeProvider: SwappableInferenceProvider
     /// Who a look asks (#768): the on-device slot. Brain at Home answers through this slot too, but it does not
     /// conform to `ImageLooking`, so a frame handed here cannot leave the phone (LookEgressTests).
     var looker: any ImageLooking {
@@ -416,8 +422,8 @@ final class AppCore {
             live: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         ).appendingPathComponent("attachments")
     )
-    private let afm = AppleFoundationModelsProvider()
-    private var currentMLX: MLXBrainProvider?
+    let afm = AppleFoundationModelsProvider()
+    var currentMLX: MLXBrainProvider?
     /// The brain the background shed let go of, held WEAKLY: still there on the return means something kept it
     /// loaded (a turn that had not unwound, a title or a distillation in flight), so the return takes it back
     /// instead of loading a second copy (`BackgroundExitPolicy.onReturn`).
@@ -434,7 +440,7 @@ final class AppCore {
     /// Monotonic token: a late-arriving warm progress hop only applies if it still
     /// matches the current generation, so a brain switch mid-warm can't be clobbered
     /// by the abandoned download's callbacks (the Mac AppEnvironment's stale-hop guard).
-    private var warmGeneration = 0
+    var warmGeneration = 0
 
     // MARK: - Observable UI state
 
@@ -560,7 +566,23 @@ final class AppCore {
     private var ingestingToken: UUID?
     /// A transient note about the brain choice (e.g. "Lil runs on a real device"
     /// on the Simulator). Surfaced in Settings under the picker.
-    private(set) var brainNote: String?
+    var brainNote: String?
+    /// What is remembered about a held Lil: wanted for the next launch, and the card on show (AppCore+LilSafety).
+    var lilState = LilHoldState() {
+        didSet { lilState.save(to: .standard) }
+    }
+
+    /// The brain whose weights are going into memory right now. Written to the session note at once.
+    var loadingTier: BrainTier? {
+        didSet { writeSessionMoment?() }
+    }
+
+    /// The app struct's way to write the note synchronously, before a load that may end the process.
+    @ObservationIgnored var writeSessionMoment: (() -> Void)?
+    /// The one brain load at a time, followed until it really ends, and the last one that succeeded.
+    @ObservationIgnored let loads = LocalBrainLoads<MLXBrainProvider>()
+    /// An evaluation is running: the per-answer memory line's edge (AppCore+LilSafety).
+    @ObservationIgnored var evaluationLogged = false
     /// A brain's weights update (WeightsRefresh), for Settings ▸ Brain: offered, fetching (`weightsUpdateFraction`),
     /// ready to switch, or the old weights left to remove (`leftoverWeights`). Refreshed on transitions.
     var weightsUpdate: WeightsUpdate?
@@ -576,7 +598,7 @@ final class AppCore {
 
     /// #237: the tier the launch restore held back because it needs a download
     /// nobody tapped for. The chat hint offers it; accepting is a normal pick.
-    private(set) var pendingBrainDownloadOffer: BrainTier?
+    var pendingBrainDownloadOffer: BrainTier?
 
     // MARK: - Brain at Home (Phase C — the paired Mac's brain over the LAN)
 
@@ -861,7 +883,7 @@ final class AppCore {
         Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
     }
 
-    /// Whether this device can offer the tier at all (mobile floors: Lil 8 GB).
+    /// Whether this device can offer the tier at all (mobile floors: Lil the 8 GB class, read as 7 GiB).
     static func isSelectableOnThisDevice(_ tier: BrainTier) -> Bool {
         tier.isSelectable(forPhysicalMemoryGB: physicalMemoryGB, platform: .mobile)
     }
@@ -891,7 +913,8 @@ final class AppCore {
         mlxSupport.isAvailable
     }
 
-    init() throws {
+    /// - Parameter lastSession: the note of a session that never closed (`SessionGuard.unclosedSession()`).
+    init(lastSession: SessionNote? = nil) throws {
         #if os(iOS)
             // Whether a continued-processing task may use the GPU on THIS device (the Live Activities plan: background
             // Lil needs it, and forum reports say iPhones answer no). A breadcrumb, read once per launch.
@@ -970,8 +993,20 @@ final class AppCore {
         // readiness hint carries the offer; accepting goes through selectBrain.
         // Consent runs on the Apple-Intelligence axis only, BEFORE the memory
         // floor (same order as the Mac; a pocket below its floor still eases to Mini).
-        let persisted = storedBrainRaw.flatMap(BrainTier.init(persisted:)) ?? .mini
+        let chosen = storedBrainRaw.flatMap(BrainTier.init(persisted:)) ?? .mini
+        // The crash-loop breaker: the app stopped with Lil loading or working, so this launch starts on Mini
+        // and says why. Before any restore, so nothing walks Lil back in.
+        // A Lil held for memory is tried again here. All of it is for the 8 GB class and below (`LilLaunch`).
+        let lilClosedTheApp = LocalBrainCrashBreaker.trips(
+            lastSession, tier: BrainTier.lil.rawValue, stamp: Self.buildStamp
+        )
         let inventory = LocalModelInventory()
+        let lilPlan = LilLaunch.plan(
+            stored: chosen, state: LilHoldState(defaults: .standard), closedWithLilAtWork: lilClosedTheApp,
+            physicalMemoryGB: Self.physicalMemoryGB,
+            lilOnDisk: Self.weightsResolution(for: .lil, inventory: inventory)?.isOnDisk ?? false
+        )
+        let persisted = lilPlan.brain
         let afmEased: BrainTier
         switch BrainRestoreConsent.resolve(
             persisted: persisted,
@@ -1122,7 +1157,12 @@ final class AppCore {
            VoiceTierRestore.shouldRestore(selected: persistedVoice, modelStaged: kokoro.isModelStaged)
         {
             selectedVoiceTier = .m1k3Voice
-            prepareM1K3Voice()
+            // On an 8 GB device Kokoro waits for Lil, so the two don't load together (as on the Mac).
+            if Self.physicalMemoryGB < LilMemoryGate.enforcedBelowPhysicalGB {
+                restoreM1K3VoiceWhenBrainSettles()
+            } else {
+                prepareM1K3Voice()
+            }
         }
         // Warm a restored MLX brain so it's ready to answer (Mini needs nothing;
         // never on the Simulator, where MLX aborts). Not when Home is fronting —
@@ -1140,6 +1180,13 @@ final class AppCore {
         } else if brain.backing == .appleFoundationModels, !homeBrainActive {
             measureMiniTokenBudgetIfSupported()
         }
+        // Last: activating Home above clears the note. (No didSet inside init: saved by hand.)
+        lilState = lilPlan.state
+        lilState.save(to: .standard)
+        if let card = lilState.card {
+            brainNote = card.message
+            Self.log.notice("lil put aside: \(card.rawValue, privacy: .public)")
+        }
     }
 
     // MARK: - Brain selection
@@ -1151,7 +1198,9 @@ final class AppCore {
     /// Accept the launch offer (#237): the tap this download was waiting for.
     func acceptPendingBrainDownloadOffer() {
         guard let offer = pendingBrainDownloadOffer else { return }
+        let held = lilState.takingStandIn()
         selectBrain(offer)
+        lilState = held // after the pick, which clears it
     }
 
     /// Try again after a failed brain download (#919): exactly what re-tapping the brain in Settings does, so
@@ -1173,8 +1222,9 @@ final class AppCore {
     }
 
     func selectBrain(_ tier: BrainTier) {
-        // An explicit pick always wins over a restore-time offer (#237).
+        // An explicit pick always wins over a restore-time offer (#237), and answers Lil's card.
         pendingBrainDownloadOffer = nil
+        lilState = LilHoldState()
         // No MLX here (the Simulator, or an A12-family GPU — MLXRuntimeSupport).
         // Record the note and stay on Mini so chat still works.
         // Both refusals fall back to Mini THROUGH this same function, whose
@@ -1188,20 +1238,22 @@ final class AppCore {
         }
         // Below the tier's memory floor the load cannot succeed — iOS kills it
         // (#227). The rows render locked; this is the belt for a stale tap.
-        if !Self.isSelectableOnThisDevice(tier), let floor = tier.minimumPhysicalMemoryGB(platform: .mobile) {
+        if !Self.isSelectableOnThisDevice(tier), tier.minimumPhysicalMemoryGB(platform: .mobile) != nil {
             selectBrain(.mini)
             let name = tier.displayName
-            let has = Int(Self.physicalMemoryGB.rounded(.down))
-            // Int(floor) only on the finite branch: an infinite floor (never runs here) would trap.
-            brainNote = floor.isFinite
-                ? String(
-                    localized: "\(name) needs \(Int(floor)) GB of memory — this device has \(has) GB. Staying on Mini.",
+            // Both figures are the box's: a 6 GB phone reads 5.6 and must not be told it has 5.
+            let has = BrainTier.labelledMemoryGB(forReadingGB: Self.physicalMemoryGB)
+            brainNote = if let needs = tier.statedMemoryGB(platform: .mobile) {
+                String(
+                    localized: "\(name) needs \(needs) GB of memory — this device has \(has) GB. Staying on Mini.",
                     comment: "%1$@ is a brain's name (Lil, Big): keep it and Mini untranslated"
                 )
-                : String(
+            } else {
+                String(
                     localized: "\(name) doesn't run on this device. Staying on Mini.",
                     comment: "%@ is a brain's name (Lil, Big): keep it and Mini untranslated"
                 )
+            }
             return
         }
         brainNote = nil
@@ -1264,6 +1316,7 @@ final class AppCore {
     /// stays untouched — it is the local tier a later selectBrain returns to.
     func selectHomeBrain() {
         guard homeBrain != nil, !homeBrainActive else { return }
+        lilState = LilHoldState() // choosing Home answers Lil's card too
         activateHomeBrain()
         // A capture run fronts a throwaway Mac: the owner's own choice stays as it was.
         if homeBrainActive, !ScreengrabHarness.current.isActive {
@@ -1349,6 +1402,9 @@ final class AppCore {
         // Show the new pick at once: the outgoing warm's progress hops are generation-guarded, so the row would
         // otherwise sit on its last fraction while the queue waits.
         brainLoad = .preparing
+        // A load still running for this very model is this pick's load: never start a second copy of it.
+        // Only that one: holding another model's load here kept its weights in memory through this brain's whole warm.
+        let carried = loads.inFlight.flatMap { $0.modelIdentifier == modelID ? $0 : nil }
         warmTask = warmQueue.enqueue { [weak self] in
             guard let self, generation == warmGeneration else { return }
             brainLoad = .preparing
@@ -1358,7 +1414,10 @@ final class AppCore {
             // one as the slot's initial backend); only build fresh on a model change,
             // releasing the outgoing weights first — never leak two Metal instances.
             let mlx: MLXBrainProvider
-            if let existing = currentMLX, existing.modelIdentifier == modelID {
+            if let carried {
+                if currentMLX !== carried { currentMLX?.releaseMemory() }
+                mlx = carried
+            } else if let existing = currentMLX, existing.modelIdentifier == modelID {
                 mlx = existing
             } else {
                 currentMLX?.releaseMemory()
@@ -1378,6 +1437,10 @@ final class AppCore {
                             brain: tierName, downloadMB: downloadMB, shortfallMB: short
                         )
                     }
+                    if lilIsRefusedBeforeDownload() {
+                        standDownFromLil()
+                        return
+                    }
                     readyNudge.resetOptIn()
                     brainETA.reset()
                     try await downloadWeights(modelID: modelID, tier: selectedBrain, generation: generation)
@@ -1390,19 +1453,34 @@ final class AppCore {
                 // background, and (#929 review) a warm whose queue turn came after the app left, with its weights
                 // already on disk. warmForForeground re-warms an idle brain from disk on return.
                 guard ContinuedDownload.loadsNow(appIsActive: Self.appIsActive) else {
-                    if mlx !== currentMLX { mlx.releaseMemory() }
-                    loadOwedInFront = true
-                    brainLoad = .idle
-                    Self.log.notice("brain warm: \(tierName, privacy: .public) is on disk but the app is away; loads on return")
+                    putOffLoad(mlx, tierName: tierName)
                     return
                 }
-                try await mlx.prepare { fraction in
-                    // `self` is already held strongly by the queued warm around this load; a weak capture here
-                    // changed nothing and drew a capture-mismatch warning once the warm moved into `warmQueue`.
-                    Task { @MainActor in
-                        guard generation == self.warmGeneration else { return }
-                        self.brainLoad = .progress(fraction)
-                        self.brainStall.observe(fraction, at: Date())
+                // An 8 GB device is asked for its memory first; short of it, Mini takes over and says so.
+                switch await lilMayLoad(mlx, generation: generation) {
+                case .load: break
+                case .superseded, .stoodDown: return
+                case .owed:
+                    putOffLoad(mlx, tierName: tierName)
+                    return
+                }
+                // Looked at again: the check waits, and the person can leave meanwhile.
+                guard ContinuedDownload.loadsNow(appIsActive: Self.appIsActive) else {
+                    putOffLoad(mlx, tierName: tierName)
+                    return
+                }
+                let tier = selectedBrain
+                try await loads.load(mlx) { [self] in
+                    loadingTier = tier
+                    defer { loadingTier = nil }
+                    try await mlx.prepare { fraction in
+                        // `self` is already held strongly by the queued warm around this load; a weak capture here
+                        // changed nothing and drew a capture-mismatch warning once the warm moved into `warmQueue`.
+                        Task { @MainActor in
+                            guard generation == self.warmGeneration else { return }
+                            self.brainLoad = .progress(fraction)
+                            self.brainStall.observe(fraction, at: Date())
+                        }
                     }
                 }
                 guard generation == warmGeneration else {
@@ -1427,6 +1505,8 @@ final class AppCore {
                 currentMLX = mlx
                 activeProvider.setProvider(mlx)
                 brainLoad = .ready
+                if tier == .lil { lilState = LilHoldState() } // it loaded: nothing left to say or retry
+                logLocalBrainMemory("after load")
                 await postReadyNudgeIfWanted(brainName: tierName) // only when the app is not in front; clears the opt-in either way
                 Self.log.notice("brain warm: \(tierName, privacy: .public) ready (\(modelID, privacy: .public))")
                 warmPersonaPrefix(mlx)
@@ -1450,6 +1530,14 @@ final class AppCore {
                 Self.log.error("brain warm failed: \(error.localizedDescription, privacy: .public)")
             }
         }
+    }
+
+    /// MLX loads only in the foreground: let an unloaded provider go and pay on the return (`warmForForeground`).
+    private func putOffLoad(_ mlx: MLXBrainProvider, tierName: String) {
+        if mlx !== currentMLX { mlx.releaseMemory() }
+        loadOwedInFront = true
+        brainLoad = .idle
+        Self.log.notice("brain warm: \(tierName, privacy: .public) is on disk but the app is away; loads on return")
     }
 
     /// A brain's weights to disk (no Metal), carried by iOS if the person leaves the app: the system shows the
@@ -1502,7 +1590,7 @@ final class AppCore {
         }
     }
 
-    private static var appIsActive: Bool {
+    static var appIsActive: Bool {
         UIApplication.shared.applicationState == .active
     }
 

@@ -899,6 +899,64 @@
       "comment" : "Brain name: never translated.",
       "shouldTranslate" : false
     },
+    "M1K3 closed unexpectedly while Lil was working, so I haven’t started Lil. You can pick it again any time." : {
+      "comment" : "Card after a crash, iPhone and iPad. M1K3 and Lil are names: never translated. The speaker is the assistant.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 wurde unerwartet beendet, während Lil gearbeitet hat, deshalb habe ich Lil nicht gestartet. Du kannst Lil jederzeit wieder auswählen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 se cerró de forma inesperada mientras Lil trabajaba, así que no he iniciado Lil. Puedes volver a elegirlo cuando quieras."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 s’est fermé de façon inattendue pendant que Lil travaillait, je n’ai donc pas démarré Lil. Tu peux le choisir à nouveau quand tu veux."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O M1K3 fechou inesperadamente enquanto o Lil trabalhava, então não iniciei o Lil. Você pode escolhê-lo de novo quando quiser."
+          }
+        }
+      }
+    },
+    "M1K3 doesn’t have enough free memory for Lil right now, so I haven’t started it. Closing M1K3 and opening it again can help." : {
+      "comment" : "Card on iPhone and iPad. M1K3 and Lil are names: never translated. The speaker is the assistant.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 hat gerade nicht genug freien Speicher für Lil, deshalb habe ich Lil nicht gestartet. M1K3 zu schließen und erneut zu öffnen kann helfen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 no tiene ahora suficiente memoria libre para Lil, así que no lo he iniciado. Cerrar M1K3 y volver a abrirlo puede ayudar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 n’a pas assez de mémoire libre pour Lil en ce moment, je ne l’ai donc pas démarré. Fermer M1K3 puis le rouvrir peut aider."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O M1K3 não tem memória livre suficiente para o Lil agora, então não o iniciei. Fechar o M1K3 e abrir de novo pode ajudar."
+          }
+        }
+      }
+    },
     "M1K3 Voice" : {
       "comment" : "Voice tier name: never translated.",
       "shouldTranslate" : false
@@ -1326,6 +1384,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O arquivo está vazio."
+          }
+        }
+      }
+    },
+    "There still isn’t enough free memory for Lil, so I’ve stopped trying to start it. You can pick Lil again any time." : {
+      "comment" : "Card on iPhone and iPad. M1K3, Mini and Lil are names: never translated. The speaker is the assistant.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es ist immer noch nicht genug Speicher für Lil frei, deshalb versuche ich es nicht mehr. Du kannst Lil jederzeit wieder auswählen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sigue sin haber suficiente memoria libre para Lil, así que he dejado de intentarlo. Puedes volver a elegir Lil cuando quieras."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il n’y a toujours pas assez de mémoire libre pour Lil, j’ai donc arrêté d’essayer. Tu peux choisir Lil à nouveau quand tu veux."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda não há memória livre suficiente para o Lil, então parei de tentar. Você pode escolher o Lil de novo quando quiser."
           }
         }
       }

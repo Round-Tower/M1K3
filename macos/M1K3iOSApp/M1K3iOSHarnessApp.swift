@@ -35,6 +35,8 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-16 (review fold) — the notification delegate installs in `init`, and the
 //  leaving-card starts only when the previous phase was .active (not on the return path).
 //  Review: Kev + claude-opus-5.5, 2026-11-16 (#858) — `.inactive` stops an on-device answer before the background lands, while the GPU is still allowed. Confidence 0.7; owes a phone check (see BackgroundExitPolicy).
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — reads the unclosed session before marking this one and hands it to
+//  AppCore (the Lil crash breaker); `willTerminate` closes the session too. Confidence 0.7: owes a phone check.
 //  Review: Kev + claude-opus-5.5, 2026-11-26 — voice behind the lock: `.background` keeps a live conversation
 //  (VoiceBehindLockPolicy) instead of leaving voice mode, `.inactive` puts its face on the Lock Screen, `.active`
 //  brings the slot, mic and voice back before the re-warm. Confidence 0.7: the phone run is the proof.
@@ -53,7 +55,8 @@ struct M1K3iOSApp: App {
     /// Did the last session close cleanly? (#750) Owned here, like the Mac's delegate owns its
     /// guard, so the mark is set before AppCore builds: a crash while building still leaves it.
     @State private var sessionGuard = SessionGuard(
-        storage: UserDefaults.standard, inert: AppCore.sessionGuardInert, freeMemoryMB: AppCore.freeMemoryMB
+        storage: UserDefaults.standard, inert: AppCore.sessionGuardInert, freeMemoryMB: AppCore.freeMemoryMB,
+        stamp: AppCore.buildStamp
     )
     /// A standing mark found before AppCore existed, handed over once it does.
     @State private var pendingUnclean: Date?
@@ -87,6 +90,10 @@ struct M1K3iOSApp: App {
             // A session that ends soon after one of these was probably killed for memory, which no crash report says.
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                 sessionGuard.noteMemoryWarning()
+            }
+            // Swiped away from the switcher: if iOS says so without a background trip first, it is still no crash.
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
+                sessionGuard.end()
             }
             .onChange(of: scenePhase) { previous, phase in
                 // Shed MLX weights on a true background (jetsam hygiene), re-warm on
@@ -139,13 +146,21 @@ struct M1K3iOSApp: App {
         // Launched into the foreground: this session is open (#750), marked before the heavy
         // build. A live read, not `scenePhase` (the task's copy can be stale); a background
         // launch waits for its first .active.
+        // Read before the mark, which overwrites it: the Lil crash breaker's evidence.
+        let lastSession = sessionGuard.unclosedSession()
         if UIApplication.shared.applicationState == .active { markSessionActive() }
         do {
-            let built = try AppCore()
+            let built = try AppCore(lastSession: lastSession)
             core = built
             sessionGuard.watch { built.sessionMoment }
-            MLXBrainProvider.onEvaluatingChange { [sessionGuard] in
-                Task { @MainActor in sessionGuard.noteModelRunning(MLXBrainProvider.evaluating) }
+            built.writeSessionMoment = { [weak built, sessionGuard] in
+                if let built { sessionGuard.note(built.sessionMoment) }
+            }
+            MLXBrainProvider.onEvaluatingChange { [sessionGuard, weak built] in
+                Task { @MainActor in
+                    sessionGuard.noteModelRunning(MLXBrainProvider.evaluating)
+                    built?.noteEvaluating(MLXBrainProvider.evaluating)
+                }
             }
             if let pendingUnclean {
                 built.noteUncleanExit(openedAt: pendingUnclean, last: sessionGuard.previousNote)
