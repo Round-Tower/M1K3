@@ -3,8 +3,8 @@
 **Status:** Proposed (Kev asked for the recorder; the shape below is my proposal, and two of its
 choices are his to confirm: see "For Kev")
 **Date:** 2026-12-09
-**Since:** M1K3's ears (ADR 0016, 2026-12-31) write recordings down where they are on the phone; decisions 4 and 5 are
-about the brain that does it where they are not.
+**Since:** M1K3's ears (ADR 0016, 2026-12-31) write recordings down where they are on the phone; decisions 4 to 6 are
+about the brain that does it where they are not: the ears need no brain, and write out of sight.
 
 ## Context
 

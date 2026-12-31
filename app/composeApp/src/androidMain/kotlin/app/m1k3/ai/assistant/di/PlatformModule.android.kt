@@ -841,6 +841,9 @@ actual val platformModule =
                 // M1K3's own voice, offered during setup and fetched only when asked for.
                 voiceState = get<KokoroVoiceStore>().state,
                 installVoice = { get<KokoroVoiceStore>().install() },
+                earsState = get<EarStore>().state,
+                installEars = { get<EarStore>().install() },
+                offerEars = EarPack.languageFor(phoneLanguages(get<Context>())) != null,
                 // What Big fetches depends on what is already here (BigEngineChoice.setUp).
                 isModelOnPhone = { model -> get<ModelDownloadManager>().isModelAvailable(model.id) },
                 // The pick of a brain is the yes to its download: the card names the size.

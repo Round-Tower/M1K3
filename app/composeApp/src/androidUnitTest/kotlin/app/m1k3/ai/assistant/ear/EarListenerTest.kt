@@ -10,7 +10,10 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Signed: Kev + claude-opus-5-6, 2026-12-31. Prior: none (new file). Confidence 0.85. */
+/**
+ * Signed: Kev + claude-opus-5-6, 2026-12-31. Prior: none (new file). Confidence 0.85.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (later) — out of sight the ears work alone.
+ */
 class EarListenerTest {
     private class FakeHearing(
         private val answer: () -> String,
@@ -77,6 +80,31 @@ class EarListenerTest {
             assertEquals("the brain", listener.transcribe(wav).getOrThrow())
             brain.can = false
             assertTrue(listener.transcribe(wav).isFailure)
+        }
+
+    @Test
+    fun `out of sight the ears work alone, and a brain that has a window is not trusted unseen`() =
+        runTest {
+            val brain = Brain(can = true)
+            val broken = EitherListener(EarListener(FakeHearing { error("gone") }) { "en" }, brain)
+            assertTrue(broken.worksUnseen())
+            assertTrue(broken.transcribeUnseen(wav).isFailure)
+            assertEquals(0, brain.asked)
+            var during = true
+            val watched =
+                object : Listener by brain {
+                    lateinit var either: EitherListener
+
+                    override suspend fun transcribe(wav: ByteArray): Result<String?> {
+                        during = either.worksUnseen()
+                        return brain.transcribe(wav)
+                    }
+                }
+            watched.either = EitherListener(EarListener(FakeHearing { error("gone") }) { "en" }, watched)
+            watched.either.transcribe(wav)
+            assertFalse(during, "leaving now must stop it")
+            assertTrue(watched.either.worksUnseen())
+            assertFalse(EitherListener(EarListener(FakeHearing { "" }) { null }, brain).worksUnseen())
         }
 
     @Test

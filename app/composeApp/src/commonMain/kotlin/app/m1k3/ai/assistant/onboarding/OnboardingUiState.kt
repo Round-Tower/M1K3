@@ -34,6 +34,9 @@ data class OnboardingUiState(
     val face: FaceChoice = FaceChoice.default,
     /** M1K3's own voice: offered during setup, downloaded only when asked for. */
     val voice: VoicePackState = VoicePackState.NotInstalled,
+    /** Where M1K3's ears have got to, and whether they are offered: only on a phone whose language they know. */
+    val ears: VoicePackState = VoicePackState.NotInstalled,
+    val offerEars: Boolean = false,
     /** "About you", typed at first run: the name as typed, one line about the person, and how long they like answers. */
     val name: String = "",
     val about: String = "",

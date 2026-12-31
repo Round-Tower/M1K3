@@ -13,6 +13,9 @@ object EarCopy {
     const val LANGUAGES = "English, Spanish, Italian and Portuguese"
     val FROM = "${EarPack.sizeLabel}, from Hugging Face"
 
+    /** On first run's card, beside the voice's. */
+    val SETUP = "$FROM. Hears you in voice mode and writes down recordings. The sound stays on this phone."
+
     /** On a phone whose first language they do not know: true whether or not they are here. */
     const val NOT_THIS_PHONE = "They hear $LANGUAGES, on a phone with one of those as its first language."
 

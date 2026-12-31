@@ -5,6 +5,7 @@ import app.m1k3.ai.domain.recorder.RecorderCopy
 import app.m1k3.ai.domain.recorder.RecordingFiles
 import app.m1k3.ai.domain.recorder.RecordingSegments
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -30,6 +31,9 @@ import kotlin.test.assertTrue
  * notice was wiped at once, and that "being written down" was said too late for the screen to
  * hold Delete back. Each has a test now, and the shelf's reads run on their own dispatcher in
  * the test that needs the gap to exist.
+ *
+ * Review: Kev + claude-opus-5-6, 2026-12-31 — M1K3's ears write out of sight (ADR 0016), and the card that watches the
+ * recorder never sees a moment that reads as finished before it is. Confidence unchanged.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecorderTest {
@@ -132,6 +136,8 @@ class RecorderTest {
 
     private class FakeListener : Listener {
         var canListen = true
+        var unseen = false
+        val unseenAsks = mutableListOf<Int>()
         val heard = mutableListOf<Int>()
 
         /** What each call answers, in order; past the end, "words N". */
@@ -142,6 +148,13 @@ class RecorderTest {
         var holdFrom = 1
 
         override fun canListen() = canListen
+
+        override fun worksUnseen() = unseen
+
+        override suspend fun transcribeUnseen(wav: ByteArray): Result<String?> {
+            unseenAsks += heard.size + 1
+            return transcribe(wav)
+        }
 
         override suspend fun transcribe(wav: ByteArray): Result<String?> {
             heard += (wav.size - Wav.HEADER_BYTES) / 2
@@ -629,6 +642,73 @@ class RecorderTest {
 
         assertEquals(0, listener.heard.size)
         assertEquals(RecorderCopy.STOPPED, recorder.state.value.notice)
+    }
+
+    // M1K3's ears (ADR 0016): nothing on another screen can cut them short, so they need nobody watching.
+    @Test
+    fun `ears carry on writing when the person leaves, and file it whole`() {
+        listener.unseen = true
+        listener.hold = CompletableDeferred()
+        kept(seconds = 70)
+        val recorder = recorder()
+        recorder.transcribe(1_000)
+        scope.runCurrent()
+        assertFalse(recorder.state.value.keepOpen)
+        recorder.left()
+        listener.hold!!.complete(Unit)
+        scope.advanceUntilIdle()
+        assertEquals("$title. words 1. words 2. words 3.", library.filed.getValue(1_000).content)
+        assertEquals(listOf(2, 3), listener.unseenAsks, "asked as unseen once they had gone")
+        assertNull(recorder.state.value.transcribing)
+        assertNull(recorder.state.value.notice)
+    }
+
+    @Test
+    fun `a recording that ends out of sight is written down there and then by the ears`() {
+        listener.unseen = true
+        held = true
+        microphone.untilStopped = true
+        val recorder = recorder()
+        kept()
+        recorder.record()
+        scope.runCurrent()
+        recorder.left()
+        recorder.stop()
+        scope.advanceUntilIdle()
+        assertEquals("$title. words 1.", library.filed.getValue(1_000).content)
+    }
+
+    // The recorder's card watches these: a moment that reads as "nothing left to do" would take it down too soon.
+    @Test
+    fun `from the end of a recording to the end of its writing there is no idle moment`() {
+        listener.unseen = true
+        val recorder = recorder()
+        kept()
+        val seen = mutableListOf<Boolean>()
+        val watching = scope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(scope.testScheduler)) { recorder.state.collect { seen += it.recording || it.settling || it.transcribing != null } }
+        recorder.record()
+        scope.advanceUntilIdle()
+        watching.cancel()
+        assertEquals(listOf(false, true, false), seen.fold(emptyList<Boolean>()) { all, now -> if (all.lastOrNull() == now) all else all + now })
+    }
+
+    @Test
+    fun `ears that fail out of sight leave the rest for when the person is back`() {
+        listener.unseen = true
+        listener.hold = CompletableDeferred()
+        listener.answers = ArrayDeque(listOf(Result.success("first."), Result.failure(IllegalStateException("gone"))))
+        kept(seconds = 50)
+        val recorder = recorder()
+        recorder.transcribe(1_000)
+        scope.runCurrent()
+        recorder.left()
+        listener.hold!!.complete(Unit)
+        scope.advanceUntilIdle()
+        assertTrue(library.filed.isEmpty())
+        assertEquals(RecorderCopy.STOPPED, recorder.state.value.notice)
+        recorder.arrived()
+        scope.advanceUntilIdle()
+        assertEquals("$title. first. words 3.", library.filed.getValue(1_000).content)
     }
 
     @Test

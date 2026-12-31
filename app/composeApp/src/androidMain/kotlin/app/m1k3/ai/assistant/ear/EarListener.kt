@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
  * M1K3's ears as the recorder's: a recording is written down whichever brain is in, or none.
  *
  * Signed: Kev + claude-opus-5-6, 2026-12-31. Prior: none (new file). Confidence 0.8.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (later) — the ears work out of sight ([worksUnseen]); a brain never takes over there.
  */
 class EarListener(
     private val ear: Hearing,
@@ -15,6 +16,8 @@ class EarListener(
     private val language: () -> String?,
 ) : Listener {
     override fun canListen(): Boolean = language() != null
+
+    override fun worksUnseen(): Boolean = true
 
     override suspend fun transcribe(wav: ByteArray): Result<String?> {
         val heardIn = language() ?: return Result.failure(IllegalStateException("the ears are not on this phone"))
@@ -39,9 +42,24 @@ class EitherListener(
 
     override fun canListen(): Boolean = first.canListen() || second.canListen()
 
+    /** Whether [second] has this window. It cannot be believed out of sight just because [first] could have been. */
+    @Volatile
+    private var onSecond = false
+
+    override fun worksUnseen(): Boolean = !onSecond && first.canListen() && first.worksUnseen()
+
+    /** Out of sight a failure is a failure: it waits for the person, and is not passed to a brain nobody is watching. */
+    override suspend fun transcribeUnseen(wav: ByteArray): Result<String?> = first.transcribeUnseen(wav)
+
     override suspend fun transcribe(wav: ByteArray): Result<String?> {
         if (!first.canListen()) return second.transcribe(wav)
         val heard = first.transcribe(wav)
-        return if (heard.isFailure && second.canListen()) second.transcribe(wav) else heard
+        if (heard.isSuccess || !second.canListen()) return heard
+        onSecond = true
+        return try {
+            second.transcribe(wav)
+        } finally {
+            onSecond = false
+        }
     }
 }

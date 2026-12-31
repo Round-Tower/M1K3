@@ -50,6 +50,10 @@ object RecorderCopy {
     const val RECORDING = "Recording"
     const val KEEP_OPEN = "Keep this open while M1K3 writes."
 
+    /** The same moment with M1K3's ears, which carry on out of sight. */
+    const val FREE_TO_GO = "You can leave. M1K3 keeps writing."
+    const val WRITING_SAYS = "M1K3 is writing it down"
+
     /** Under the time while recording, when the phone could not show the recording's card. */
     const val NO_CARD = "Notifications are off, so this stops if you leave."
     const val TOO_SHORT = "That was too short to keep."

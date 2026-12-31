@@ -51,6 +51,8 @@ import kotlinx.coroutines.launch
  * (Kev: "yes - i think bigs default should be lite RT"; `BigEngineChoice.setUp` is the rule). The
  * engine is saved with the tier, when the file has arrived. A phone that already holds Big's
  * llama.cpp file keeps it. Confidence 0.7: unit-tested; no phone has onboarded this way yet.
+ *
+ * Review: Kev + claude-opus-5-6, 2026-12-31 — M1K3's ears are offered beside the voice ([onEarsWanted]). Confidence 0.8.
  */
 class OnboardingViewModel(
     private val getDeviceTier: () -> DeviceTier,
@@ -58,6 +60,11 @@ class OnboardingViewModel(
     private val prefs: PreferencesStoreInterface,
     voiceState: Flow<VoicePackState> = flowOf(VoicePackState.NotInstalled),
     private val installVoice: () -> Unit = {},
+    /** Where M1K3's ears have got to, and what starts their download, as for the voice. */
+    earsState: Flow<VoicePackState> = flowOf(VoicePackState.NotInstalled),
+    private val installEars: () -> Unit = {},
+    /** Whether the ears know this phone's first language: they are offered only then. */
+    private val offerEars: Boolean = false,
     /** Whether a model's file is already on this phone, whole (platform-injected; nothing is, on a first run). */
     private val isModelOnPhone: (LlmModel) -> Boolean = { false },
     /**
@@ -84,6 +91,7 @@ class OnboardingViewModel(
                 face = FaceChoice.fromKey(prefs.getString(FaceChoice.PREF_KEY, null)),
                 name = prefs.getString(PreferenceKeys.USER_NAME, null).orEmpty(),
                 style = AnswerStyle.fromKey(prefs.getString(AnswerStyle.PREF_KEY, null)),
+                offerEars = offerEars,
             )
         }
     )
@@ -92,6 +100,9 @@ class OnboardingViewModel(
     init {
         viewModelScope.launch {
             voiceState.collect { voice -> _uiState.update { it.copy(voice = voice) } }
+        }
+        viewModelScope.launch {
+            earsState.collect { ears -> _uiState.update { it.copy(ears = ears) } }
         }
         // A view model made when the brain has ALREADY arrived: the app was killed on the setup
         // step and brought back with its saved screen. There is nothing left to pick, so open
@@ -113,6 +124,14 @@ class OnboardingViewModel(
     fun onVoiceWanted() {
         when (_uiState.value.voice) {
             VoicePackState.NotInstalled, is VoicePackState.Failed -> installVoice()
+            is VoicePackState.Downloading, VoicePackState.Installed -> Unit
+        }
+    }
+
+    /** "Get the ears": as [onVoiceWanted]. */
+    fun onEarsWanted() {
+        when (_uiState.value.ears) {
+            VoicePackState.NotInstalled, is VoicePackState.Failed -> installEars()
             is VoicePackState.Downloading, VoicePackState.Installed -> Unit
         }
     }

@@ -50,18 +50,23 @@ class OnboardingViewModelTest {
     private fun fakePrefs() = FakePreferences()
 
     private var voiceAsks = 0
+    private var earAsks = 0
 
     private fun vmFor(
         deviceTier: DeviceTier = DeviceTier.HIGH_END,
         downloadFlow: Flow<OnboardingDownloadState> = flowOf(),
         prefs: PreferencesStoreInterface = fakePrefs(),
         voice: Flow<VoicePackState> = flowOf(VoicePackState.NotInstalled),
+        ears: Flow<VoicePackState> = flowOf(VoicePackState.NotInstalled),
     ) = OnboardingViewModel(
         getDeviceTier = { deviceTier },
         downloadModel = { downloadFlow },
         prefs = prefs,
         voiceState = voice,
         installVoice = { voiceAsks += 1 },
+        earsState = ears,
+        installEars = { earAsks += 1 },
+        offerEars = true,
     )
 
     // ===== Initial state =====
@@ -466,6 +471,21 @@ class OnboardingViewModelTest {
         vm.onVoiceWanted()
 
         assertEquals(1, voiceAsks)
+    }
+
+    // Kev, 2026-12-31: "it's not on the on-boarding screen".
+    @Test
+    fun `the ears are offered in setup, fetched only when asked for, and only once`() = runTest {
+        val vm = vmFor()
+        assertTrue(vm.uiState.value.offerEars)
+        assertEquals(0, earAsks)
+        vm.onEarsWanted()
+        assertEquals(1 to 0, earAsks to voiceAsks)
+        vmFor(ears = flowOf(VoicePackState.Installed)).onEarsWanted()
+        vmFor(ears = flowOf(VoicePackState.Downloading(0.2f))).onEarsWanted()
+        assertEquals(1, earAsks)
+        vmFor(ears = flowOf(VoicePackState.Failed("It stopped."))).onEarsWanted()
+        assertEquals(2, earAsks)
     }
 
     @Test

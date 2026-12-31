@@ -313,7 +313,7 @@ fun RecorderScreen(
         hint =
             when {
                 state.recording -> RecorderCopy.NO_CARD.takeIf { !cardAllowed }
-                state.transcribing != null -> RecorderCopy.KEEP_OPEN
+                state.transcribing != null -> if (state.keepOpen) RecorderCopy.KEEP_OPEN else RecorderCopy.FREE_TO_GO
                 else -> shown?.title
             },
         main =
@@ -514,7 +514,7 @@ private fun Stage(
                             MainButton.RECORD -> RecorderCopy.RECORD_SAYS
                             MainButton.STOP -> RecorderCopy.STOP_SAYS
                             MainButton.STOP_PLAYING -> RecorderCopy.STOP_PLAYING_SAYS
-                            MainButton.WRITING -> RecorderCopy.KEEP_OPEN
+                            MainButton.WRITING -> RecorderCopy.WRITING_SAYS
                         },
                     enabled = main != MainButton.WRITING,
                     // Red while the microphone is live, as voice mode's is.

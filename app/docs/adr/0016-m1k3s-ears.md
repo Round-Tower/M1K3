@@ -14,7 +14,7 @@ the network (`SpeechWhere`). [What was measured](../evals/2026-12-31-ears/README
 
 ## Decision
 
-1. **M1K3's ears are a download of their own**, 34 MB, asked for in Settings > Voice or at the foot of the recorder's list.
+1. **M1K3's ears are a download of their own**, 34 MB, offered in first run beside the voice, in Settings > Voice and at the foot of the recorder's list.
    Pinned to a commit with a size and a SHA-256, through the one downloader, after a yes (ADR 0006): no new network caller.
 2. **The recorder uses them first, whichever brain is in**, and a brain that can hear if they are not here or fail. ADR
    0013's decision 5 (a brain that cannot listen leaves the recording unwritten) now holds only without the ears.
@@ -30,10 +30,14 @@ the network (`SpeechWhere`). [What was measured](../evals/2026-12-31-ears/README
 7. **Everything native runs on one thread of its own**, pinned to the fastest cores, and the models are let go a minute
    after the last use.
 
+8. **The ears write down out of sight** (`Listener.worksUnseen`; Kev, 2026-12-31: "let's do those follow ups"). ADR 0013's
+   decision 6 was for the brain's sake: the chat's Stop and a brain switch cut its answer short and call it a success. Nothing
+   does that to the ears. So a recording that ends with nobody there is written down then, and leaving no longer stops the
+   writing. The recorder's card stays up and says so, with the processor held awake for three minutes at most. If the ears fail
+   out of sight, the rest waits for the person: a brain is never put in their place unseen.
+
 ## What this does not do
 
-- **It writes down only with the recorder in front** (ADR 0013, decision 6). That rule was for the brain's sake and the ears
-  do not need it; lifting it is a change of its own.
 - **It does not tell speakers apart**, find paragraphs (tinyasr has a small file for that, not fetched), or pick a language.
 - **It cannot be stopped by a crash guard.** The library is built to abort on a bug of its own, which would end the app. It
   refuses a damaged file rather than crashing, and the files are hashed first.

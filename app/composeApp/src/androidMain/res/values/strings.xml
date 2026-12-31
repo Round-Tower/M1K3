@@ -7,6 +7,7 @@
     <string name="recorder_channel_description">Shows while M1K3 is recording with the recorder out of sight, with a button to stop.</string>
     <string name="recorder_card_title">M1K3 is recording</string>
     <string name="recorder_card_text">Touch to go back to the recorder.</string>
+    <string name="recorder_card_writing_title">M1K3 is writing it down</string>
     <string name="recorder_card_stop">Stop and keep</string>
 
     <!-- The phone's card while M1K3 talks or listens (VoiceHudService). It says what M1K3 is
