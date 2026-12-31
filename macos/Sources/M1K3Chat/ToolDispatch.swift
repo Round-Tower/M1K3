@@ -85,6 +85,9 @@
 //  Review: Kev + claude-sonnet-5-6, 2026-12-30 — (review of the branch) the determiner next to the noun names the
 //  document; in English no phrase means no document; the web is wanted on explicit words and the law only; a lookup
 //  pick asked for both becomes a search. Confidence 0.8: phrase lists, scored on no blind set yet.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 — wording only: on the hashing arm "a kept document" is now
+//  HashingKeywordLane's find. Confidence 0.9.
+//
 
 import Foundation
 import M1K3Agent
@@ -667,8 +670,8 @@ public enum ToolDispatch {
     /// answered with a generic spec, never the manual's 145 Nm. `documentsKept`: the turn kept a
     /// chunk from the document lane (`KnowledgeStore.groundingDocumentKinds`: a document, note, call
     /// or photo, all the user's own; an imported conversation shares the lane but is another
-    /// assistant's old answer, so the caller leaves it out), past `EmbedderFloors`, or on the hashing arm only, the
-    /// strict-AND `HashingKeywordLane`. Memories don't count: "I live in Cork" must not steer Cork's
+    /// assistant's old answer, so the caller leaves it out), past `EmbedderFloors`, or on the hashing arm,
+    /// found by `HashingKeywordLane` past its own floor. Memories don't count: "I live in Cork" must not steer Cork's
     /// founding year. The plain turn carries those chunks, budgeted, with its rules, which let a
     /// well-known fact stand; no lookup leaves the device.
     ///

@@ -32,28 +32,193 @@
 //  Open: an English-only stopword list — elsewhere every word is a content word, so the lane
 //  only fires when the query's words all appear (precision kept, recall not gained).
 //  Format: MurphySig v0.4 (https://murphysig.dev/spec). Prior: none (new file).
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 — the strict-AND, one-chunk lane above is replaced. The
+//  cosine over hashed words mostly measured function words (on the phone it kept no passage for 24 of 45
+//  document questions), so on the hashing arm documents are now found here only: passages are scored by
+//  the share of the question's content words they hold, weighted by how rare each word is in the library.
+//  Lemmas (NaturalLanguage), a one-letter typo fix against the library's own words, stop words for
+//  English, German, French, Spanish and Portuguese, up to `limit` passages. Candidates come from FTS5,
+//  so the cost does not grow with the library. The live-data refusal and the hashing-only guard are kept.
+//  The floor was chosen on the development set alone (see `floor`). Confidence 0.7: pinned in
+//  HashingKeywordLaneTests; small libraries only in the sets measured, nothing run on a phone.
+//  Open: stop words for other languages; CJK text is not split into words.
 //
 
 import Foundation
+#if canImport(NaturalLanguage)
+    import NaturalLanguage
+#endif
 
 public enum HashingKeywordLane {
-    /// One document chunk BM25 matched on every content word, or nil. Callers run it
-    /// only when the cosine lane kept no document, and treat a throw (a store read
-    /// error) as nil: the lane is an extra, never a reason to fail a turn.
-    public static func admit(
+    /// The least share of a question's rarity-weighted content words a passage must hold. Chosen on the
+    /// development set alone (100 questions over three short documents), 2026-12-31, by one rule: keep the
+    /// right passage for as many document questions as possible while no more web questions keep any passage
+    /// than the path this replaced (19 of 45); ties go to the higher bar. At 0.20: 28 of 45 right against 21
+    /// before. The curve steps down just above (0.24 keeps 22), so treat the figure as soft. At this bar one
+    /// word of a two-word question is enough. Not a cosine: `EmbedderFloors` does not apply to it.
+    public static let floor = 0.20
+
+    /// What one shared word is worth when the question has several: less, being likelier a coincidence.
+    static let loneWordWeight = 0.6
+    /// Content words read from one question; a pasted page is not a lookup.
+    static let maxTerms = 32
+    /// Passages FTS5 hands over to be scored, whatever the library's size.
+    static let candidateLimit = 60
+
+    /// Shorter words are too often one letter from another real word ("read" became "rear").
+    static let typoMinimumLength = 5
+
+    public static func serves(_ fingerprint: String) -> Bool {
+        fingerprint.hasPrefix("hashing/")
+    }
+
+    /// The document passages that hold enough of the question, best first; empty when none does.
+    /// Nil off the hashing arm: the caller keeps what its cosine lane found. A live-data question is the
+    /// web's and finds nothing, unless it says the thing is the person's own ("the price in my quote").
+    /// A throw is a store read error.
+    public static func search(
         store: KnowledgeStore,
         query: String,
         fingerprint: String,
-        excludedKinds: Set<KnowledgeKind> = []
-    ) throws -> ChunkHit? {
-        guard fingerprint.hasPrefix("hashing/"), !asksForLiveData(query), let terms = contentTerms(query) else {
-            return nil
-        }
+        excludedKinds: Set<KnowledgeKind> = [],
+        limit: Int = 5,
+        floor: Double = HashingKeywordLane.floor
+    ) throws -> [ChunkHit]? {
+        guard serves(fingerprint) else { return nil }
+        guard !asksForLiveData(query) || saysItIsTheirs(query) else { return [] }
         let kinds = KnowledgeStore.groundingDocumentKinds.subtracting(excludedKinds)
-        guard !kinds.isEmpty else { return nil }
-        return try store.searchFTS(
-            query: terms.joined(separator: " "), limit: 1, kinds: kinds, relaxedFallback: false
-        ).first
+        var terms = searchTerms(query)
+        let language = language(of: query)
+        guard limit > 0, !kinds.isEmpty, !terms.isEmpty else { return [] }
+
+        var match = try store.lexicalMatch(terms: terms, kinds: kinds, candidateLimit: candidateLimit)
+        // A word the library has in no form may be a slip of one letter from one it has.
+        var fixed = false
+        for index in terms.indices where match.frequencies[index] == 0 {
+            guard let word = terms[index].word, word.count >= typoMinimumLength, word.allSatisfy(\.isLetter),
+                  let near = nearest(to: word, in: store)
+            else { continue }
+            terms[index].forms.insert(near)
+            fixed = true
+        }
+        if fixed {
+            match = try store.lexicalMatch(terms: terms, kinds: kinds, candidateLimit: candidateLimit)
+        }
+
+        let count = Double(match.chunkCount)
+        let weights = match.frequencies.map { log(1 + count / Double(1 + $0)) }
+        let total = weights.reduce(0, +)
+        guard total > 0 else { return [] }
+        let scored = match.candidates.enumerated().compactMap { order, hit -> (Double, Int, ChunkHit)? in
+            let held = heldTerms(
+                terms, in: [hit.itemTitle, hit.heading ?? "", hit.content].joined(separator: "\n"), language: language
+            )
+            guard !held.isEmpty else { return nil }
+            let weight = held.count >= 2 || terms.count == 1 ? 1 : loneWordWeight
+            let score = weight * held.reduce(0) { $0 + weights[$1] } / total
+            return score >= floor ? (score, order, hit) : nil
+        }
+        // FTS5's order (BM25) breaks ties.
+        return scored.sorted { $0.0 == $1.0 ? $0.1 < $1.1 : $0.0 > $1.0 }.prefix(limit).map(\.2)
+    }
+
+    // MARK: - Words
+
+    /// One content word of a question, in every form that may stand for it.
+    struct Term: Equatable {
+        /// The word as typed (folded).
+        let word: String?
+        var forms: Set<String>
+    }
+
+    static func searchTerms(_ query: String) -> [Term] {
+        let language = language(of: query)
+        let skip = stopwords.union(otherStopwords[language] ?? [])
+        let lemmas = lemmas(of: query, language: language)
+        var seen = Set<String>()
+        var terms: [Term] = []
+        for word in words(query) where word.count > 1 && !skip.contains(word) {
+            let lemma = lemmas[word] ?? word
+            guard !skip.contains(lemma), seen.insert(lemma).inserted else { continue }
+            terms.append(Term(word: word, forms: [word, lemma]))
+            if terms.count == maxTerms { break }
+        }
+        return terms
+    }
+
+    /// Lowercased, accents off (as FTS5 indexes them), split on anything that isn't a letter or digit.
+    static func words(_ text: String) -> [String] {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+    }
+
+    /// Which of `terms` the passage holds. A term not there as written is looked for among the lemmas of the
+    /// passage's words that start as it does; lemmatising whole passages cost 300 ms a question.
+    private static func heldTerms(_ terms: [Term], in text: String, language: String) -> [Int] {
+        var vocabulary = Set(words(text))
+        let starts = Set(
+            terms.filter { vocabulary.isDisjoint(with: $0.forms) }.flatMap(\.forms).map { $0.prefix(2) }
+        )
+        if !starts.isEmpty {
+            let near = vocabulary.filter { $0.count > 2 && starts.contains($0.prefix(2)) }.sorted()
+            vocabulary.formUnion(lemmas(of: near.joined(separator: ", "), language: language).values)
+        }
+        return terms.indices.filter { !vocabulary.isDisjoint(with: terms[$0].forms) }
+    }
+
+    private static func nearest(to word: String, in store: KnowledgeStore) -> String? {
+        let length = word.count
+        // A store that cannot list its words only loses the typo fix.
+        let vocabulary = (try? store.indexedWords(startingWith: String(word.prefix(1)), lengths: length - 1 ... length + 1)) ?? []
+        return vocabulary.sorted().first { $0.count >= 4 && oneSlipApart(word, $0) }
+    }
+
+    /// One letter added, dropped or changed, or two neighbours swapped.
+    static func oneSlipApart(_ a: String, _ b: String) -> Bool {
+        let (short, long) = a.count <= b.count ? (Array(a), Array(b)) : (Array(b), Array(a))
+        guard long.count - short.count <= 1, a != b else { return false }
+        if short.count == long.count {
+            let differ = short.indices.filter { short[$0] != long[$0] }
+            if differ.count == 1 { return true }
+            return differ.count == 2 && differ[1] == differ[0] + 1
+                && short[differ[0]] == long[differ[1]] && short[differ[1]] == long[differ[0]]
+        }
+        let split = short.indices.first { short[$0] != long[$0] } ?? short.count
+        return Array(short[split...]) == Array(long[(split + 1)...])
+    }
+
+    /// German, French, Spanish or Portuguese when the recogniser is fairly sure; English otherwise, whose
+    /// stop words are always skipped.
+    static func language(of text: String) -> String {
+        #if canImport(NaturalLanguage)
+            let recognizer = NLLanguageRecognizer()
+            recognizer.processString(String(text.prefix(600)))
+            if let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first,
+               confidence >= 0.6, otherStopwords[language.rawValue] != nil
+            {
+                return language.rawValue
+            }
+        #endif
+        return "en"
+    }
+
+    /// Each word of `text` to its dictionary form, where the system knows one ("dormers" → "dormer").
+    static func lemmas(of text: String, language: String) -> [String: String] {
+        var found: [String: String] = [:]
+        #if canImport(NaturalLanguage)
+            let tagger = NLTagger(tagSchemes: [.lemma])
+            tagger.string = text
+            let all = text.startIndex ..< text.endIndex
+            tagger.setLanguage(NLLanguage(language), range: all)
+            tagger.enumerateTags(in: all, unit: .word, scheme: .lemma, options: [.omitWhitespace, .omitPunctuation]) { tag, range in
+                if let lemma = tag.flatMap({ words($0.rawValue).first }), let word = words(String(text[range])).first {
+                    found[word] = lemma
+                }
+                return true
+            }
+        #endif
+        return found
     }
 
     /// The query's content words: lowercased, split on anything that isn't a letter or
@@ -73,6 +238,16 @@ public enum HashingKeywordLane {
         let words = Set(query.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted))
         return !words.isDisjoint(with: liveDataWords)
     }
+
+    /// "My" and "our" in the five shipped languages.
+    static func saysItIsTheirs(_ query: String) -> Bool {
+        !Set(words(query)).isDisjoint(with: possessives)
+    }
+
+    private static let possessives: Set<String> = [
+        "my", "our", "mein", "meine", "meinem", "meinen", "meiner", "unser", "unsere", "mon", "ma", "mes",
+        "notre", "nos", "mi", "mis", "nuestro", "nuestra", "meu", "meus", "minha", "minhas", "nosso", "nossa",
+    ]
 
     static let liveDataWords: Set<String> = [
         "weather", "forecast", "rain", "temperature", "news", "headlines", "latest", "today", "tonight",
@@ -99,5 +274,41 @@ public enum HashingKeywordLane {
         // Words that name the container, not the subject: "what did my notes say" has no
         // content word, so it must not match every chunk that says "notes".
         "note", "notes", "document", "documents", "doc", "docs", "file", "files", "pdf", "pdfs",
+    ]
+
+    /// The function words and question wrappers of the other shipped languages, accents off. Applied only
+    /// to a question read as that language ("die", "war" and "hat" are English words too).
+    static let otherStopwords: [String: Set<String>] = [
+        "de": [
+            "aber", "als", "am", "an", "auch", "auf", "aus", "bei", "bin", "bis", "bitte", "da", "das", "dass",
+            "dein", "dem", "den", "der", "des", "die", "dies", "diese", "du", "durch", "ein", "eine", "einem",
+            "einen", "einer", "er", "es", "fur", "gibt", "habe", "haben", "hat", "ich", "ihr", "im", "in", "ist",
+            "kann", "man", "mein", "meine", "meinem", "meinen", "meiner", "mich", "mir", "mit", "muss", "nach",
+            "nicht", "noch", "nur", "oder", "sein", "sich", "sie", "sind", "so", "uber", "um", "und", "uns",
+            "vom", "von", "vor", "wann", "war", "was", "welche", "welcher", "wenn", "wer", "wie", "wird", "wo",
+            "zu", "zum", "zur", "steht", "sagt", "dokument", "dokumente", "datei",
+        ],
+        "fr": [
+            "au", "aux", "avec", "ce", "ces", "cet", "cette", "comment", "combien", "dans", "de", "des", "du",
+            "elle", "en", "est", "et", "il", "ils", "je", "la", "le", "les", "leur", "lui", "ma", "mais", "me",
+            "mes", "moi", "mon", "ne", "nos", "notre", "nous", "on", "ou", "par", "pas", "pour", "qu", "quand",
+            "que", "quel", "quelle", "quels", "qui", "quoi", "sa", "sans", "se", "ses", "son", "sont", "sur",
+            "ta", "te", "tes", "toi", "ton", "tu", "un", "une", "vos", "votre", "vous", "ai", "as", "ont", "faut",
+            "peut", "puis", "dit", "document", "documents", "fichier",
+        ],
+        "es": [
+            "al", "algo", "como", "con", "cual", "cuales", "cuando", "cuanto", "de", "del", "donde", "el", "ella",
+            "en", "es", "esta", "este", "esto", "hay", "la", "las", "le", "les", "lo", "los", "mas", "me", "mi",
+            "mis", "muy", "no", "nos", "o", "para", "pero", "por", "puedo", "que", "quien", "se", "ser", "si",
+            "sin", "sobre", "son", "su", "sus", "te", "tengo", "tiene", "tu", "tus", "un", "una", "unas", "unos",
+            "ya", "yo", "dice", "documento", "documentos", "archivo",
+        ],
+        "pt": [
+            "ao", "aos", "as", "com", "como", "da", "das", "de", "do", "dos", "ela", "ele", "em", "esta", "este",
+            "eu", "ha", "isso", "isto", "mais", "mas", "me", "meu", "meus", "minha", "minhas", "na", "nas", "nao",
+            "no", "nos", "num", "numa", "onde", "os", "ou", "para", "pela", "pelo", "por", "posso", "qual",
+            "quais", "quando", "quanto", "que", "quem", "se", "sem", "ser", "seu", "sua", "tem", "tenho", "um",
+            "uma", "voce", "diz", "documento", "documentos", "ficheiro", "arquivo",
+        ],
     ]
 }

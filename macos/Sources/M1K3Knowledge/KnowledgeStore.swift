@@ -41,6 +41,9 @@
 //  count in one grouped query, for lists that used to decode each item's chunks to count them. Confidence 0.9.
 //  Review: Kev + claude-opus-5-6, 2026-12-30 — `listLimit`, shared by `ListDocumentsTool` and the app's own list.
 //  Confidence 0.95.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 — `lexicalMatch` and `indexedWords`, the reads behind the hashing
+//  arm's word search (HashingKeywordLane). Read-only over the FTS index; no schema change. Confidence 0.75.
+//
 
 import Foundation
 import GRDB
@@ -763,6 +766,94 @@ public extension KnowledgeStore {
         let documents = try lane(Self.groundingDocumentKinds, limit: documentLimit)
         let memories = try lane([.memory], limit: memoryLimit)
         return documents + memories
+    }
+
+    // MARK: - Word search (the hashing arm's document lane)
+
+    struct LexicalMatch {
+        /// Passages of the asked kinds: what a word's rarity is measured against.
+        let chunkCount: Int
+        /// How many of them hold each term, in the terms' order.
+        let frequencies: [Int]
+        /// Passages that may hold some term, BM25 order, title matches after.
+        let candidates: [ChunkHit]
+    }
+
+    /// What `HashingKeywordLane` needs to score a question, read through the FTS index so a large library
+    /// costs counts, not a scan of its text. Long words match as prefixes ("dormer" finds "dormers").
+    internal func lexicalMatch(
+        terms: [HashingKeywordLane.Term], kinds: Set<KnowledgeKind>, candidateLimit: Int
+    ) throws -> LexicalMatch {
+        let rawKinds = kinds.map(\.rawValue).sorted()
+        let inKinds = "i.kind IN (\(SQLiteVectorSearch.holes(rawKinds.count)))"
+        // Forms are letters and digits only (`HashingKeywordLane.words`), so quoting makes each a literal.
+        let patterns = terms.map { term in
+            term.forms.sorted().map { $0.count >= 4 ? "\"\($0)\"*" : "\"\($0)\"" }.joined(separator: " OR ")
+        }
+        return try dbQueue.read { db in
+            let count = try Int.fetchOne(
+                db, sql: "SELECT COUNT(*) FROM knowledge_chunks c JOIN knowledge_items i ON i.id = c.item_id WHERE \(inKinds)",
+                arguments: StatementArguments(rawKinds)
+            ) ?? 0
+            let titles = try Row.fetchAll(
+                db, sql: "SELECT i.id, i.title FROM knowledge_items i WHERE \(inKinds)",
+                arguments: StatementArguments(rawKinds)
+            ).map { row -> (id: String, words: Set<String>) in
+                (row["id"], Set(HashingKeywordLane.words(row["title"] ?? "")))
+            }
+            var titled: [String] = []
+            let frequencies = try terms.indices.map { index -> Int in
+                let ids = titles.filter { !$0.words.isDisjoint(with: terms[index].forms) }.map(\.id)
+                titled += ids
+                let byTitle = ids.isEmpty ? "" : " OR c.item_id IN (\(SQLiteVectorSearch.holes(ids.count)))"
+                return try Int.fetchOne(db, sql: """
+                SELECT COUNT(*) FROM knowledge_chunks c JOIN knowledge_items i ON i.id = c.item_id
+                WHERE \(inKinds)
+                AND (c.id IN (SELECT id FROM knowledge_chunk_fts WHERE knowledge_chunk_fts MATCH ?)\(byTitle))
+                """, arguments: StatementArguments(rawKinds + [patterns[index]] + ids)) ?? 0
+            }
+            let columns = """
+            SELECT c.id AS chunk_id, c.item_id, c.heading, c.content,
+                   i.title, i.kind, i.created_at AS item_created_at
+            """
+            var rows = try Row.fetchAll(db, sql: """
+            \(columns)
+            FROM knowledge_chunk_fts fts
+            JOIN knowledge_chunks c ON c.id = fts.id
+            JOIN knowledge_items i ON i.id = c.item_id
+            WHERE knowledge_chunk_fts MATCH ? AND \(inKinds)
+            ORDER BY bm25(knowledge_chunk_fts) LIMIT ?
+            """, arguments: StatementArguments(
+                [patterns.map { "(\($0))" }.joined(separator: " OR ")] + rawKinds
+            ) + [candidateLimit])
+            let named = Array(Set(titled)).sorted().prefix(candidateLimit)
+            if !named.isEmpty {
+                rows += try Row.fetchAll(db, sql: """
+                \(columns)
+                FROM knowledge_chunks c JOIN knowledge_items i ON i.id = c.item_id
+                WHERE c.item_id IN (\(SQLiteVectorSearch.holes(named.count)))
+                ORDER BY c.ordinal LIMIT ?
+                """, arguments: StatementArguments(Array(named)) + [candidateLimit / 3])
+            }
+            var seen = Set<UUID>()
+            let candidates = rows.compactMap { Self.hit(from: $0) }.filter { seen.insert($0.chunkID).inserted }
+            return LexicalMatch(chunkCount: count, frequencies: frequencies, candidates: candidates)
+        }
+    }
+
+    /// The indexed words of about one length that start with `prefix`, for the typo fix. The view over the
+    /// FTS index is made in the connection's temp schema: nothing is added to the file.
+    func indexedWords(startingWith prefix: String, lengths: ClosedRange<Int>) throws -> [String] {
+        try dbQueue.write { db in
+            try db.execute(sql: """
+            CREATE VIRTUAL TABLE IF NOT EXISTS temp.knowledge_chunk_words
+            USING fts5vocab(main, knowledge_chunk_fts, row)
+            """)
+            return try String.fetchAll(db, sql: """
+            SELECT term FROM temp.knowledge_chunk_words
+            WHERE term >= ? AND term < ? AND length(term) BETWEEN ? AND ?
+            """, arguments: [prefix, prefix + "\u{10FFFF}", lengths.lowerBound, lengths.upperBound])
+        }
     }
 
     // MARK: - Row mapping

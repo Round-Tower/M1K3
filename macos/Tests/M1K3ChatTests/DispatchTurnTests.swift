@@ -59,6 +59,9 @@
 //  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `DocumentStaysHomeTurnTests`. Confidence 0.9.
 //  Review: Kev + claude-sonnet-5-6, 2026-12-30 — (review of the branch) retrieval's premise is pinned where a
 //  search must still run, and the reviewed cases are added. Confidence 0.9.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 — the two weather questions no longer keep the seeded chunk on
+//  the hashing arm (HashingKeywordLane refuses live data); they still search. Confidence 0.85.
+//
 
 import Foundation
 import M1K3Agent
@@ -2127,7 +2130,9 @@ struct DocumentStaysHomeTurnTests {
         // The chunk holds the question's own words, so retrieval keeps it: the search runs in spite of that.
         let kept = Calls()
         #expect(try await turn(question, extra: question, kept: kept).calls == ["web_search"], Comment(rawValue: question))
-        #expect(kept.log.withLock { $0 } == ["Apartment lease"], "the premise: \(question)")
+        // Except the weather: the phone's document search finds nothing for a live-data question.
+        let expected = question.contains("weather") ? [] : ["Apartment lease"]
+        #expect(kept.log.withLock { $0 } == expected, "the premise: \(question)")
     }
 
     @Test("with no document kept, or the calendar asked for too, the pick runs as before")
@@ -2153,7 +2158,9 @@ struct DocumentStaysHomeTurnTests {
     func someoneElsesReport(question: String) async throws {
         let kept = Calls()
         #expect(try await turn(question, extra: question, kept: kept).calls == ["web_search"], Comment(rawValue: question))
-        #expect(kept.log.withLock { $0 } == ["Apartment lease"], "the premise: \(question)")
+        // Except the weather: the phone's document search finds nothing for a live-data question.
+        let expected = question.contains("weather") ? [] : ["Apartment lease"]
+        #expect(kept.log.withLock { $0 } == expected, "the premise: \(question)")
     }
 
     private static let both = "What does my lease say about pets, and is that legal in Ireland?"

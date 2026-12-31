@@ -331,6 +331,9 @@
 //  best first, and into the retry; no web check beside a held document; the agent turn has no web tool beside a
 //  named document even when the web is asked for, and says so. The held branch after an agent search is gone, as it
 //  could no longer run. Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 — on the hashing arm the document chunks are HashingKeywordLane's
+//  ranked find, not the cosine lane plus one strict-AND chunk. Gemma and Qwen arms untouched. Confidence 0.75.
+//
 
 import Foundation
 import M1K3Agent
@@ -743,21 +746,19 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             // verdict is the relevance floor's alone, so a floor tuned from the
             // log never absorbs a #286 drop (review 12 on #288).
             Self.logGateDecision(retrieved: retrieved, kept: chunks + memories)
-            // #670: the hashing cone never reaches a whole-document chunk on a keyword
-            // question; one strict-AND BM25 chunk stands in when no document cleared.
-            // An extra, never a reason to fail the turn: a store error answers ungrounded.
-            if chunks.isEmpty {
-                do {
-                    if let keyword = try HashingKeywordLane.admit(
-                        store: store, query: question, fingerprint: embedder.fingerprint,
-                        excludedKinds: excludedKinds
-                    ) {
-                        Self.log.notice("hashing keyword lane: 1 document chunk admitted")
-                        chunks = [keyword]
-                    }
-                } catch {
-                    Self.log.notice("hashing keyword lane failed: \(error.localizedDescription, privacy: .public)")
+            // On the hashing arm documents are found by their words, not the hashed cosine, which mostly
+            // measured function words (HashingKeywordLane). Memories keep the cosine lane above.
+            // A store error leaves the cosine lane's answer: never a reason to fail the turn.
+            do {
+                if let found = try HashingKeywordLane.search(
+                    store: store, query: question, fingerprint: embedder.fingerprint,
+                    excludedKinds: excludedKinds, limit: topK
+                ) {
+                    chunks = found
+                    Self.log.notice("hashing document search: \(found.count, privacy: .public) chunk(s)")
                 }
+            } catch {
+                Self.log.notice("hashing document search failed: \(error.localizedDescription, privacy: .public)")
             }
             // #286's wiring-shaped self notes never reach the prompt, so they
             // must not spend the grounding budget either (review 4 on #288: a
