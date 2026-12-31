@@ -34,6 +34,7 @@ import app.m1k3.ai.domain.home.withTurnFacts
 import app.m1k3.ai.domain.chat.GenerationStats
 import app.m1k3.ai.domain.chat.LlmOutputSanitizer
 import app.m1k3.ai.domain.chat.PersonaLeakGuard
+import app.m1k3.ai.domain.care.CrisisReply
 import app.m1k3.ai.domain.chat.LongWork
 import app.m1k3.ai.domain.chat.MakingAsk
 import app.m1k3.ai.domain.chat.saidAsTurns
@@ -125,6 +126,9 @@ private val logger = Logger.withTag("ChatWithToolsUseCase")
  *     }
  * }
  * ```
+ *
+ * Review: Kev + claude-sonnet-5-6, 2026-12-31: [listen], a quiet chat's turn, beside the pipeline and not through it
+ * (#1045). Prior: Unknown (the class note is unsigned). Confidence 0.7.
  */
 class ChatWithToolsUseCase(
     private val aiEngine: BaseLlmEngine,
@@ -1540,6 +1544,59 @@ class ChatWithToolsUseCase(
             null
         }
 
+    /**
+     * A later message of a chat that has had the fixed crisis reply: the brain's whole instruction is
+     * [CrisisReply.gentleInstructions], with the chat so far and the words. No tool, search, note, memory, persona,
+     * device context or follow-up, nothing kept in [history], and no log line of our own: not even its length,
+     * which would say that it happened. Returns what was said, blank when the brain gave nothing.
+     *
+     * Signed (this function and [recent]): Kev + claude-sonnet-5-6, 2026-12-31. Prior: Unknown (the file's other
+     * parts are others' work). Confidence 0.7: the prompt is pinned in ChatScreenViewModelCrisisReplyTest; what a
+     * brain says under it is not measured on any Android brain.
+     */
+    suspend fun listen(
+        said: String,
+        chat: List<ChatHistory.Turn>,
+        onPartial: (String) -> Unit,
+    ): String {
+        val turns = recent(chat)
+        val words = said.take(CARE_ASK_MAX)
+        val prompt =
+            promptBuilder?.build(
+                userPrompt = words,
+                context = EnrichedContext.empty().copy(historyTurns = turns),
+                systemPrompt = CrisisReply.gentleInstructions,
+            ) ?: (listOf(CrisisReply.gentleInstructions) + turns.map { it.text } + words).joinToString("\n\n")
+        val config = (configBuilder?.build(queryType = QueryType.fromIntentCategory("GENERAL")) ?: GenerationConfig()).copy(grammar = null, thinking = false)
+        val parser = StreamingThinkTagParser()
+        try {
+            aiEngine.generateStreaming(prompt = prompt, config = config) { token ->
+                parser.feed(token)
+                val soFar = parser.visibleText
+                if (soFar.isNotBlank() && !PersonaLeakGuard.leaks(soFar)) onPartial(soFar)
+            }
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Not logged: the caller has words of its own for a brain that gives nothing.
+        }
+        parser.finalize()
+        return cleanAnswer(parser.visibleText).trim()
+    }
+
+    /** The last of the chat that fits a small phone's window, oldest first, starting with something the person said. */
+    private fun recent(chat: List<ChatHistory.Turn>): List<ChatHistory.Turn> {
+        var room = CARE_HISTORY_CHARS
+        return chat
+            .asReversed()
+            .map { it.copy(text = it.text.replace('<', '‹').replace('>', '›').take(CARE_TURN_CHARS)) }
+            .takeWhile { turn ->
+                room -= turn.text.length
+                room >= 0
+            }.asReversed()
+            .dropWhile { !it.fromUser }
+    }
+
     private suspend fun buildPromptWithTools(
         userPrompt: String,
         context: EnrichedContext,
@@ -1654,6 +1711,11 @@ class ChatWithToolsUseCase(
 
     private companion object {
         const val WEB_SEARCH = "web_search"
+
+        /** What a quiet chat's turn carries, in characters: the message, one earlier turn, and all of them. */
+        const val CARE_ASK_MAX = 2000
+        const val CARE_TURN_CHARS = 800
+        const val CARE_HISTORY_CHARS = 2400
 
         /** Not a tool a brain can call: the trace's name for a tapped page read. */
         const val READ_PAGE = "read_page"

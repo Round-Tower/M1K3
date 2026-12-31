@@ -93,6 +93,7 @@ import org.koin.android.ext.android.inject
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
+import app.m1k3.ai.assistant.chat.isQuietChat
 
 /**
  * M1K3 - MainActivity
@@ -605,6 +606,7 @@ private fun MaAppContent() {
                                     )
                                 },
                                 stopTurn = chatViewModel::stopGeneration,
+                                quietChat = { chatViewModel.uiState.value.messages.isQuietChat() },
                                 scope = scope,
                             )
                         }

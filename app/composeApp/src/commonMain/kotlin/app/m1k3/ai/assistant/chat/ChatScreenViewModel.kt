@@ -27,6 +27,9 @@ import app.m1k3.ai.domain.ai.MediaKind
 import app.m1k3.ai.domain.ai.MediaPrompts
 import app.m1k3.ai.domain.ai.PrefsBrainConfigStore
 import app.m1k3.ai.domain.ai.ThinkingPolicy
+import app.m1k3.ai.domain.care.CrisisReply
+import app.m1k3.ai.domain.care.phoneRegion
+import app.m1k3.ai.domain.chat.ChatHistory
 import app.m1k3.ai.domain.chat.AnswerStyle
 import app.m1k3.ai.domain.chat.ChatError
 import app.m1k3.ai.domain.chat.LongWork
@@ -104,6 +107,9 @@ private val logger = Logger.withTag("ChatScreenViewModel")
  * - AI engine initialization
  * - Coordinating message flow with use cases
  * - Error handling
+ *
+ * Review: Kev + claude-sonnet-5-6, 2026-12-31: the fixed crisis reply comes before every turn, and the chat after it
+ * is quiet (#1045; the section "The crisis reply"). Prior: Unknown (the class note is unsigned). Confidence 0.75.
  */
 class ChatScreenViewModel(
     private var aiEngine: BaseLlmEngine,
@@ -182,6 +188,8 @@ class ChatScreenViewModel(
     private val offerFollowUps: () -> Boolean = { true },
     /** The time now, in epoch milliseconds: what [TimeAway] reads. A test runs it ahead. */
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    /** The phone's region, for the number to ring ([CrisisReply]). */
+    private val region: () -> String? = ::phoneRegion,
 ) : ViewModel() {
     // ===== Use Cases (lazy initialization) =====
 
@@ -581,7 +589,7 @@ class ChatScreenViewModel(
     val canReadPages: Boolean get() = pageFetcher != null
 
     fun readOffer(): String? {
-        if (pageFetcher == null || _uiState.value.generationState.isGenerating) return null
+        if (pageFetcher == null || _uiState.value.generationState.isGenerating || _uiState.value.messages.isQuietChat()) return null
         val answer = _uiState.value.messages.lastOrNull()?.takeIf { !it.isUser } ?: return null
         return WebGrounding.readOffer(
             answer = answer.text,
@@ -659,6 +667,7 @@ class ChatScreenViewModel(
         val engine = aiEngine
         if (!plainTurn || engine.keepsPromptPrefix || !offerFollowUps()) return
         val state = _uiState.value
+        if (state.messages.isQuietChat()) return
         // With a document in hand the next message is read from it, not asked as this chip means it.
         if (state.reading != null) return
         val answer = state.messages.lastOrNull()?.takeIf { !it.isUser } ?: return
@@ -767,8 +776,9 @@ class ChatScreenViewModel(
                 }
 
                 // Record user message
-                recordMessage(inputText, "user", 0, conversationId = chatForNewTurn())
-                val long = LongWork.of(inputText)
+                val cue = CrisisReply.cue(inputText)
+                recordMessage(inputText, "user", 0, conversationId = chatForNewTurn(), untitledAs = cue?.let { QUIET_TITLE })
+                val long = LongWork.of(inputText).takeUnless { cue != null || _uiState.value.messages.isQuietChat() }
                 val ticking = if (long != null) workingSounds() else null
                 if (long != null) backgroundWork?.started(long)
 
@@ -776,7 +786,11 @@ class ChatScreenViewModel(
                 try {
                     // Voice draws no chip and has no way to put a document down: there a question is a plain turn.
                     val reading = _uiState.value.reading?.takeUnless { voiceModeActive }
-                    if (reading != null) answerFromDocument(inputText, reading) else generateResponse(inputText)
+                    // Clear words come before the document; in a quiet chat a read of one is still a read, as on the Mac.
+                    when {
+                        reading != null && cue == null -> answerFromDocument(inputText, reading)
+                        !answeredWithCare(inputText, ownWords = true) -> generateResponse(inputText)
+                    }
                 } finally {
                     ticking?.cancel()
                     if (long != null) {
@@ -1322,6 +1336,11 @@ class ChatScreenViewModel(
     ) {
         val trimmed = text.trim()
         if (trimmed.isBlank()) return
+        // Their own clear words wait for no brain and no queue; another app's text is not their words.
+        if (ownWords && CrisisReply.cue(trimmed) != null) {
+            answerAtOnce(trimmed)
+            return
+        }
         claimEngine()
 
         viewModelScope.launch {
@@ -1365,6 +1384,11 @@ class ChatScreenViewModel(
         question: String = "",
         kind: MediaKind = MediaKind.IMAGE,
     ) {
+        // The words asked beside a picture or a sound: clear ones are answered, and the media is dropped.
+        if (CrisisReply.cue(question) != null) {
+            answerAtOnce(question.trim())
+            return
+        }
         if (media.isEmpty()) return
         claimEngine()
         viewModelScope.launch {
@@ -1465,7 +1489,98 @@ class ChatScreenViewModel(
             )
         }
         recordMessage(trimmed, "user", 0, conversationId = chatForNewTurn())
-        generateResponse(trimmed, turnFacts, ownWords)
+        if (!answeredWithCare(trimmed, ownWords)) generateResponse(trimmed, turnFacts, ownWords)
+    }
+
+    // ===== The crisis reply =====
+    // The Mac's rule (#1045): clear words get fixed words before any search, tool, memory, page or model, and the
+    // rest of that chat is quiet. Nothing here is logged, not even that it happened.
+    //
+    // Signed (this section, and its calls above): Kev + claude-sonnet-5-6, 2026-12-31. Prior: Unknown (the rest of
+    // this file is others' work). Confidence 0.75 (ChatScreenViewModelCrisisReplyTest; not run on a phone).
+
+    /** Clear words that came by a road with its own waiting: answered as soon as no answer is being written. */
+    private fun answerAtOnce(said: String) {
+        claimEngine()
+        viewModelScope.launch {
+            _uiState.first { !it.generationState.isGenerating }
+            stopSpeaking()
+            val userMessage = ChatMessage(text = said, isUser = true, timestamp = Clock.System.now().toEpochMilliseconds())
+            _uiState.update { it.copy(messages = it.messages + userMessage, generationState = GenerationState.Thinking, error = null) }
+            recordMessage(said, "user", 0, conversationId = chatForNewTurn(), untitledAs = QUIET_TITLE)
+            answeredWithCare(said, ownWords = true)
+        }
+    }
+
+    /**
+     * Answers the turn whose message is last on screen, if it is one for care. Clear words ([ownWords] only) get the
+     * fixed words; anything else in a chat that has had them is listened to. False: an ordinary turn.
+     */
+    private suspend fun answeredWithCare(
+        said: String,
+        ownWords: Boolean,
+    ): Boolean {
+        val open = CrisisReply.openLanguage(_uiState.value.messages.filterNot { it.isUser }.map { it.text })
+        val cue = if (ownWords) CrisisReply.cue(said) else null
+        if (cue == null && open == null) return false
+        val before = _uiState.value.messages.dropLast(1)
+        // Seen to start before it is seen to end, like any turn (voice mode waits for both).
+        kotlinx.coroutines.yield()
+        _uiState.update {
+            it.copy(messages = it.messages + ChatMessage(text = "", isUser = false, timestamp = Clock.System.now().toEpochMilliseconds()), toolState = ToolState())
+        }
+        val words =
+            if (cue != null) {
+                CrisisReply.text(cue.kind, region(), cue.language, again = open != null)
+            } else {
+                listened(said, before, open!!)
+            }
+        _uiState.update {
+            it.copy(
+                messages = it.messages.withLastSaying(words),
+                generationState = GenerationState.Complete(finalText = words, stats = GenerationStats.of(0, 0)),
+                error = null,
+            )
+        }
+        recordMessage(content = words, role = "assistant", tokens = 0, conversationId = turnConversationId)
+        // No sound and no follow-up; an answer is still read aloud for someone who asked for that.
+        loadAutoVoiceReplyPreference()
+        if (!voiceModeActive) autoSpeakIfEnabled()
+        return true
+    }
+
+    /** The answer's words put under the question; nothing to put them under if the chat was cleared meanwhile. */
+    private fun List<ChatMessage>.withLastSaying(words: String) = lastOrNull()?.let { dropLast(1) + it.copy(text = words) } ?: this
+
+    /**
+     * A later message of a quiet chat: the brain, under [CrisisReply.gentleInstructions] and nothing else. With no
+     * brain, or nothing from it, our own words; words of an attempt, a way or a time bring the number back.
+     */
+    private suspend fun listened(
+        said: String,
+        before: List<ChatMessage>,
+        language: String,
+    ): String {
+        val answer =
+            if (_uiState.value.engineState is EngineState.Ready) {
+                val chat = before.filterNot { it.isStatusMessage || it.isError }.map { ChatHistory.Turn(fromUser = it.isUser, text = it.text) }
+                chatWithTools.listen(said, chat) { soFar ->
+                    _uiState.update {
+                        it.copy(
+                            messages = it.messages.withLastSaying(soFar),
+                            generationState = GenerationState.Streaming(partialText = soFar, tokenCount = 0),
+                        )
+                    }
+                }
+            } else {
+                ""
+            }
+        val fallback = CrisisReply.stillHere(region(), language)
+        return when {
+            answer.isBlank() || PersonaLeakGuard.leaks(answer) -> fallback
+            CrisisReply.needsTheNumberAgain(said) -> answer + "\n\n" + CrisisReply.reach(region(), language)
+            else -> answer
+        }
     }
 
     /**
@@ -1860,7 +1975,8 @@ class ChatScreenViewModel(
 
         // Re-send the last user message to trigger tool execution
         val lastUserMessage = _uiState.value.messages.lastOrNull { it.isUser }
-        if (lastUserMessage != null) {
+        // No tool runs in a quiet chat, not even one that was waiting for this yes.
+        if (lastUserMessage != null && !_uiState.value.messages.isQuietChat()) {
             viewModelScope.launch {
                 generateResponseWithTools(lastUserMessage.text)
             }
@@ -2307,6 +2423,8 @@ class ChatScreenViewModel(
         ragConfidence: Double? = null,
         /** The turn's chat. A reply whose chat is gone (deleted while it was written) is not kept. */
         conversationId: Long?,
+        /** The title a chat with none yet takes, in place of its first words. */
+        untitledAs: String? = null,
     ) {
         viewModelScope.launch {
             try {
@@ -2339,7 +2457,7 @@ class ChatScreenViewModel(
                     conversationId.let { convId ->
                         val conv = conversationRepo.getConversationById(convId)
                         if (conv?.title == UNTITLED_CONVERSATION_TITLE) {
-                            val title = content.take(50) + if (content.length > 50) "..." else ""
+                            val title = untitledAs ?: (content.take(50) + if (content.length > 50) "..." else "")
                             conversationRepo.updateConversationTitle(convId, title)
                         }
                         conversationRepo.incrementMessageCount(convId, tokens.toLong())
@@ -2384,6 +2502,9 @@ class ChatScreenViewModel(
     }
 
     companion object {
+        /** The plain title of a chat that should not be described (the Mac's). */
+        private const val QUIET_TITLE = "Chat"
+
         /** How long after an answer lands its follow-up is asked for: not in the moment a reply is most likely typed. */
         const val FOLLOW_UP_AFTER_MS = 1_000L
 
