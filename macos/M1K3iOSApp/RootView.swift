@@ -112,6 +112,7 @@ struct RootView: View {
         }
         // At launch, then whenever the extension pings (M1K3 already on screen, beside the sharing app on an iPad).
         .task {
+            ChatScreen.documentHold.sweepEarlierRuns()
             claimShares()
             for await _ in Self.shareDrops() {
                 claimShares()

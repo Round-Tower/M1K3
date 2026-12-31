@@ -172,12 +172,13 @@ struct SharedFileIntakeTests {
 
     // MARK: - What M1K3 registers
 
-    @Test("the registered document types are exactly the ＋ picker's file types, and never PDF (a decision still owed)")
+    @Test("the registered document types are exactly the ＋ picker's file types, with PDFs on the phone alone")
     func registeredTypes() {
         let ids = SharedFileIntake.registeredTypeIdentifiers
         #expect(ids == AttachmentRouting.fileTypes.map(\.identifier))
         #expect(ids.contains("public.json"))
-        #expect(!ids.contains("com.adobe.pdf"))
+        #expect(!ids.contains("com.adobe.pdf"), "the Mac's paperclip takes no PDF, so nor does its Open With")
+        #expect(SharedFileIntake.phoneTypeIdentifiers == ids + ["com.adobe.pdf"])
     }
 }
 
@@ -236,6 +237,20 @@ struct SharedFileIntakeScanTests {
         #expect(receive.contains("|| privateCloudSending"), "and behind a consented send still launching (a new chat would orphan it)")
     }
 
+    @Test("a shared PDF is moved out of the inbox before it is read, and its copy goes once the read is over")
+    func sharedPDFOutlivesTheSweep() throws {
+        let code = try Self.flat("M1K3iOSApp/ChatScreen.swift")
+        let receive = try Self.body(of: "private func receiveSharedFiles()", in: code)
+        let hold = try #require(receive.range(of: "Self.documentHold.hold("))
+        let attach = try #require(receive.range(of: "attach(urls)"))
+        #expect(hold.lowerBound < attach.lowerBound, "the read is queued, and both inboxes are emptied before it runs")
+        #expect(receive.contains("if !readInPlace { clear() }"), "one that couldn't be held is read before anything is cleared")
+        let read = try #require(receive.range(of: "await reading?.value"))
+        let release = try #require(receive.range(of: "Self.documentHold.release("))
+        #expect(read.lowerBound < release.lowerBound, "the held copy goes only after it is read")
+        #expect(try Self.flat("M1K3iOSApp/RootView.swift").contains("documentHold.sweepEarlierRuns()"))
+    }
+
     @Test("leftovers are swept when the app goes to the background, sparing every file still waiting to be staged")
     func sweepsOnBackground() throws {
         let code = try Self.flat("M1K3iOSApp/RootView.swift")
@@ -284,7 +299,7 @@ struct SharedFileIntakeScanTests {
         var declared: [String] = []
         let lines = target[start.upperBound...].split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
         for line in lines {
-            if line.hasPrefix("- public.") {
+            if line.hasPrefix("- public.") || line.hasPrefix("- com.adobe.") {
                 declared.append(String(line.dropFirst(2)))
             } else if !declared.isEmpty, !line.hasPrefix("- ") {
                 break
@@ -296,7 +311,7 @@ struct SharedFileIntakeScanTests {
     @Test("the iPhone plist registers exactly SharedFileIntake's types, as copies (not open in place)")
     func plistMatchesTypes() throws {
         let ios = try Self.target("M1K3iOS", in: Self.source("project.yml"))
-        #expect(try Self.documentTypes(in: ios) == SharedFileIntake.registeredTypeIdentifiers)
+        #expect(try Self.documentTypes(in: ios) == SharedFileIntake.phoneTypeIdentifiers)
         #expect(ios.contains("LSSupportsOpeningDocumentsInPlace: false"),
                 "copies, not in place: the file is staged and the copy deleted")
         #expect(ios.contains("CFBundleTypeRole: Viewer") && ios.contains("LSHandlerRank: Alternate"))
@@ -434,7 +449,7 @@ struct ShareExtensionScanTests {
 
     @Test("the share extension takes exactly the ＋ picker's file types")
     func extensionTypesArePickerTypes() {
-        #expect(ShareInbox.fileTypeIdentifiers == SharedFileIntake.registeredTypeIdentifiers)
+        #expect(ShareInbox.fileTypeIdentifiers + ShareInbox.documentTypeIdentifiers == SharedFileIntake.phoneTypeIdentifiers)
     }
 
     @Test("the extension's activation rule offers M1K3 for exactly those types and a web link, nothing more")
@@ -444,7 +459,7 @@ struct ShareExtensionScanTests {
         let line = yml[start.upperBound...].prefix { $0 != "\n" }
         let conforms = line.components(separatedBy: "UTI-CONFORMS-TO \"").dropFirst()
             .compactMap { $0.split(separator: "\"").first.map(String.init) }
-        #expect(conforms == ShareInbox.fileTypeIdentifiers + ["public.url"])
+        #expect(conforms == ShareInbox.fileTypeIdentifiers + ShareInbox.documentTypeIdentifiers + ["public.url"])
         #expect(yml.contains("NSExtensionPointIdentifier: com.apple.share-services"))
     }
 

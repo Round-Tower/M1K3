@@ -65,7 +65,7 @@ public enum AttachmentRouting {
         return route
     }
 
-    static func isPDF(_ url: URL) -> Bool {
+    public static func isPDF(_ url: URL) -> Bool {
         UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) ?? false
     }
 

@@ -18,7 +18,7 @@
 //    registered in the developer portal on app.m1k3 and app.m1k3.share before a device or store build.
 //
 //  Memory: no chat stack, no MLX, only M1K3ShareInbox (Foundation). Files are copied on disk, never read whole
-//  (5 MB cap); text is capped at 50,000 characters. No network: a link is kept as words, never fetched.
+//  (5 MB cap, 100 MB for a PDF); text is capped at 50,000 characters. No network: a link is kept as words, never fetched.
 //
 //  Signed: Kev + claude-opus-5-5, 2026-11-23, Confidence 0.7 (builds for the Simulator; the share sheet on a real
 //  device, the App Group signing and the card's look are owed). Prior: Unknown (new file).
@@ -55,8 +55,9 @@ final class ShareViewController: UIViewController {
         card.didMove(toParent: self)
 
         let items = (extensionContext?.inputItems as? [NSExtensionItem]) ?? []
-        let providers = Array(items.flatMap { $0.attachments ?? [] }.prefix(ShareInbox.itemCap))
-        Task { await model.take(providers) }
+        let shared = items.flatMap { $0.attachments ?? [] }
+        let providers = Array(shared.prefix(ShareInbox.itemCap))
+        Task { await model.take(providers, past: shared.count - providers.count) }
     }
 }
 
@@ -67,15 +68,16 @@ final class ShareModel {
         case working
         /// Dropped into the inbox. `cut`: text past the cap was cut; `leftOut`: attachments M1K3 can't read yet.
         case added(cut: Bool, leftOut: Int)
-        /// Nothing M1K3 can read: images, PDFs, too big.
-        case nothing
+        /// Nothing M1K3 can take: images, or a file past its cap.
+        case nothing(tooBig: Bool)
         /// The inbox couldn't be written (no App Group on this build, or a full disk).
         case failed
     }
 
     private(set) var outcome = Outcome.working
 
-    func take(_ providers: [NSItemProvider]) async {
+    /// `past`: how many more were shared than one share takes; they count as left out.
+    func take(_ providers: [NSItemProvider], past: Int) async {
         guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: ShareInbox.appGroup)
         else {
             outcome = .failed
@@ -91,13 +93,17 @@ final class ShareModel {
         var texts: [String] = []
         var links: [URL] = []
         var files = 0
-        var leftOut = 0
+        var leftOut = past
+        var tooBig = false
         for provider in providers {
             switch await Loader.load(provider, into: writer) {
             case let .text(text): texts.append(text)
             case let .link(url): links.append(url)
             case .file: files += 1
             case .skipped: leftOut += 1
+            case .tooBig:
+                leftOut += 1
+                tooBig = true
             }
         }
         let body = ShareInbox.body(texts: texts, links: links)
@@ -113,7 +119,7 @@ final class ShareModel {
             }
             guard body != nil || files > 0 else {
                 writer.discard()
-                outcome = .nothing
+                outcome = .nothing(tooBig: tooBig)
                 return
             }
             try writer.commit()
@@ -138,6 +144,7 @@ enum Loader {
         case link(URL)
         case file
         case skipped
+        case tooBig
     }
 
     private enum Item {
@@ -193,7 +200,18 @@ enum Loader {
     private static func copy(_ url: URL, into writer: ShareInbox.DropWriter) -> Loaded {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        return (try? writer.addFile(copying: url)) == nil ? .skipped : .file
+        return add(url, named: nil, to: writer)
+    }
+
+    private nonisolated static func add(_ url: URL, named name: String?, to writer: ShareInbox.DropWriter) -> Loaded {
+        do {
+            try writer.addFile(copying: url, named: name)
+            return .file
+        } catch ShareInbox.Refusal.tooBig {
+            return .tooBig
+        } catch {
+            return .skipped
+        }
     }
 
     private static func item(_ provider: NSItemProvider, _ type: String) async -> Item {
@@ -215,11 +233,7 @@ enum Loader {
         await withCheckedContinuation { continuation in
             _ = provider.loadFileRepresentation(forTypeIdentifier: type) { url, _ in
                 // The system's copy lives only until this callback returns, so it is copied here.
-                guard let url, (try? writer.addFile(copying: url, named: name)) != nil else {
-                    continuation.resume(returning: .skipped)
-                    return
-                }
-                continuation.resume(returning: .file)
+                continuation.resume(returning: url.map { add($0, named: name, to: writer) } ?? .skipped)
             }
         }
     }
@@ -288,7 +302,7 @@ struct ShareCard: View {
         case .working: String(localized: "Adding to M1K3…", comment: "Share card title while the share is saved")
         case .added: String(localized: "Added to M1K3", comment: "Share card title once the share is saved")
         case .nothing:
-            String(localized: "M1K3 can't read this yet", comment: "Share card title for images, PDFs, big files")
+            String(localized: "M1K3 can't read this yet", comment: "Share card title for images and very big files")
         case .failed: String(localized: "That didn't work", comment: "Share card title when saving failed")
         }
     }
@@ -315,9 +329,13 @@ struct ShareCard: View {
                 ))
             }
             return lines
+        case .nothing(tooBig: true):
+            return [String(
+                localized: "It’s too big. M1K3 takes PDFs up to 100 MB.", comment: "Share card: the file is past the cap"
+            )]
         case .nothing:
             return [String(
-                localized: "It takes text, links and text files.", comment: "Share card: what M1K3 can take"
+                localized: "It takes text, links, PDFs and text files.", comment: "Share card: what M1K3 can take"
             )]
         case .failed:
             return [String(localized: "Please try again.", comment: "Share card: saving failed")]

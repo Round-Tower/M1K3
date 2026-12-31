@@ -865,7 +865,7 @@ Confidence 0.7._
 
 ## Addendum — 2026-11-23: share to M1K3 from any app (1.6, slice 2)
 
-Selected text, a web link or a text file shared from ANY app's share sheet (Safari, Notes, Mail) lands in M1K3's
+Selected text, a web link, a text file or (since 2.0) a PDF shared from ANY app's share sheet (Safari, Notes, Mail) lands in M1K3's
 composer, staged and never sent. Slice 1 (#895, `SharedFileIntake`) registered document types, which put M1K3 under
 "Open in…" for files but never in the share sheet's app row for text or links. The route (researched on the iOS 27.2
 SDK): a share extension cannot open its app (`NSExtensionContext.open` is honoured for Today and iMessage extensions
