@@ -240,7 +240,7 @@ public enum HashingKeywordLane {
     }
 
     /// "My" and "our" in the five shipped languages.
-    static func saysItIsTheirs(_ query: String) -> Bool {
+    public static func saysItIsTheirs(_ query: String) -> Bool {
         !Set(words(query)).isDisjoint(with: possessives)
     }
 

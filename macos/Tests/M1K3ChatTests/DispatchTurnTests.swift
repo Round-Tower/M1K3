@@ -186,6 +186,23 @@ private struct Cancelling: AgentTool {
     }
 }
 
+/// Hashed vectors under another name: an arm that is not the phone's, as the Mac's embedders are.
+private struct MacSpace: EmbeddingService {
+    private let hashing = HashingEmbeddingService()
+    var dimension: Int {
+        hashing.dimension
+    }
+
+    let fingerprint = "test/not-hashing"
+    func embed(_ text: String) async throws -> [Float] {
+        try await hashing.embed(text)
+    }
+
+    func isAvailable() async -> Bool {
+        true
+    }
+}
+
 private final class Activity: Sendable {
     let items = Mutex<[ResponderActivity]>([])
 }
@@ -197,7 +214,8 @@ private func run(
     staysLocal: (@Sendable (String) -> SearchRouter.Decision)? = nil, noneTakesAgent: Bool = false,
     verdict: ToolNeedRouter.Verdict = .tools, asked: Calls? = nil, told: Calls? = nil, menus: Calls? = nil,
     quickPick: (@Sendable (String, [Float], String) -> ToolPick?)? = nil, seesLastMessage: Bool = false,
-    checksLookups: Bool = false, namesDays: Bool = false, kept: Calls? = nil
+    checksLookups: Bool = false, namesDays: Bool = false, kept: Calls? = nil,
+    embedder: any EmbeddingService = HashingEmbeddingService()
 ) async throws -> String {
     let route = PlainTurnRoute(
         decide: { _ in .init(verdict: verdict, probability: 0.9) },
@@ -216,7 +234,7 @@ private func run(
         namesDays: namesDays
     )
     let responder = try AgentRAGResponder(
-        store: store ?? KnowledgeStore(), embedder: HashingEmbeddingService(), provider: provider,
+        store: store ?? KnowledgeStore(), embedder: embedder, provider: provider,
         toolsProvider: { tools }, ageClauseProvider: { ageClause }, egressClauseProvider: { egress },
         plainRouteProvider: { route }
     )
@@ -1054,13 +1072,12 @@ struct DispatchTurnTests {
     /// 2026-10-26, grounded-long wired like the app: Apple's pick sent "What torque do the hub nuts
     /// take?" to lookup_fact 6 of 6 times on Lil and Big while the gate had kept the manual's chunk,
     /// and the dispatched prompt (the result only) answered with a generic spec, never the 145 Nm.
-    /// The hashing embedder here may admit the chunk by the keyword lane rather than the cone's floor;
-    /// either way the gate kept it, which is all `documentCorrected` reads.
+    /// This is the Mac's arm; the phone's asks for "my" or "our" (below).
     @Test("a lookup_fact pick on a question the user's documents answer is a plain turn over them")
     func lookupOnTheUsersDocumentIsPlain() async throws {
         let question = "What torque do the hub nuts on the trailer axle take?"
         let store = try KnowledgeStore()
-        try await DocumentIngester(store: store, embedder: HashingEmbeddingService()).ingest(
+        try await DocumentIngester(store: store, embedder: MacSpace()).ingest(
             title: "Trailer Service Manual",
             pages: [DocumentPage(
                 pageNumber: 1,
@@ -1075,7 +1092,7 @@ struct DispatchTurnTests {
             try await run(
                 provider, tools: [Recording(name: "lookup_fact", output: "Typically 120–140 lb-ft.", calls: calls)],
                 pick: ToolPick(tool: "lookup_fact", query: "hub nut torque"), question: question, store: store,
-                noneTakesAgent: true
+                noneTakesAgent: true, embedder: MacSpace()
             )
         }
         #expect(text == "145 Nm, in a star pattern.")
@@ -1096,6 +1113,31 @@ struct DispatchTurnTests {
         #expect(unseeded.prompts.first?.contains("WHAT lookup_fact RETURNED JUST NOW") == true)
     }
 
+    /// The phone finds documents by shared words, so a world question can keep someone's private page. There a
+    /// kept document beats a lookup only when the question says it is theirs.
+    @Test("on the phone a lookup stands unless the question says the thing is theirs", arguments: [
+        ("What torque do the hub nuts on the trailer axle take?", true),
+        ("What torque do the hub nuts on my trailer axle take?", false),
+        ("What torque do the hub nuts on our trailer axle take?", false),
+    ])
+    func phoneLookupNeedsTheirWord(question: String, looksUp: Bool) async throws {
+        let store = try KnowledgeStore()
+        try await DocumentIngester(store: store, embedder: HashingEmbeddingService()).ingest(
+            title: "Trailer Service Manual",
+            pages: [DocumentPage(
+                pageNumber: 1,
+                text: "4 Hubs\nThe hub nuts on the trailer axle take 145 Nm of torque, tightened in a star pattern."
+            )]
+        )
+        let calls = Calls(), kept = Calls()
+        _ = try await run(
+            Scripted(["An answer."]), tools: [Recording(name: "lookup_fact", output: "Typically 120-140 lb-ft.", calls: calls)],
+            pick: ToolPick(tool: "lookup_fact", query: "hub nut torque"), question: question, store: store, kept: kept
+        )
+        #expect(kept.log.withLock { $0 } == ["Trailer Service Manual"], "the premise: the manual was kept")
+        #expect(calls.log.withLock { $0 }.isEmpty != looksUp)
+    }
+
     /// #711: an imported chat shares the document lane, but it is another assistant's old answer,
     /// not the user's reference — a chat history covers world-fact topics broadly, so counting it
     /// would quietly turn ordinary lookups into plain turns after an import.
@@ -1103,7 +1145,7 @@ struct DispatchTurnTests {
     func lookupOverAnImportedConversationStands() async throws {
         let question = "What torque do the hub nuts on the trailer axle take?"
         let store = try KnowledgeStore()
-        try await DocumentIngester(store: store, embedder: HashingEmbeddingService()).ingest(
+        try await DocumentIngester(store: store, embedder: MacSpace()).ingest(
             title: "Trailer chat",
             pages: [DocumentPage(
                 pageNumber: 1,
@@ -1116,7 +1158,7 @@ struct DispatchTurnTests {
         let provider = Scripted(["About 120–140 lb-ft."])
         _ = try await run(
             provider, tools: [Recording(name: "lookup_fact", output: "Typically 120–140 lb-ft.", calls: calls)],
-            pick: ToolPick(tool: "lookup_fact", query: "hub nut torque"), question: question, store: store
+            pick: ToolPick(tool: "lookup_fact", query: "hub nut torque"), question: question, store: store, embedder: MacSpace()
         )
         #expect(calls.log.withLock { $0 }.count == 1, "the lookup ran")
         #expect(provider.prompts.first?.contains("WHAT lookup_fact RETURNED JUST NOW") == true)

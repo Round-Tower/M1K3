@@ -1073,6 +1073,14 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         memories.filter { !SelfNoteClassifier.isWiringNote(title: $0.itemTitle, text: $0.content) }
     }
 
+    /// Whether a kept document answers in place of a reference lookup. On the hashing arm documents are found
+    /// by shared words, so a world question can keep someone's private page: there the question must also say
+    /// the thing is theirs ("my", "our"). A world question answered from a private document is the worse miss.
+    private func documentsBeatALookup(_ question: String, chunks: [ChunkHit]) -> Bool {
+        guard Self.keptUserDocument(chunks) else { return false }
+        return !HashingKeywordLane.serves(embedder.fingerprint) || HashingKeywordLane.saysItIsTheirs(question)
+    }
+
     /// Whether the kept document-lane chunks hold one of the USER's own documents, the premise
     /// of `ToolDispatch.documentCorrected`. An imported conversation (#711) shares the lane but
     /// is another assistant's old answer on any topic, so it never turns a lookup into a plain turn.
@@ -1468,7 +1476,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         let namesTheirs = !holdsFile && Self.namesAKeptDocument(question, chunks: chunks)
         let webToo = namesTheirs && ToolDispatch.wantsTheWebToo(question)
         var pick = ToolDispatch.documentCorrected(
-            corrected, documentsKept: Self.keptUserDocument(chunks), questionStays: namesTheirs && !webToo,
+            corrected, documentsKept: documentsBeatALookup(question, chunks: chunks), questionStays: namesTheirs && !webToo,
             webAskedToo: webToo && tools.contains { $0.name == "web_search" }
         )
         if pick != corrected, pick.tool == ToolPick.noTool {

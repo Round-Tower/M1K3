@@ -671,7 +671,7 @@ public enum ToolDispatch {
     /// chunk from the document lane (`KnowledgeStore.groundingDocumentKinds`: a document, note, call
     /// or photo, all the user's own; an imported conversation shares the lane but is another
     /// assistant's old answer, so the caller leaves it out), past `EmbedderFloors`, or on the hashing arm,
-    /// found by `HashingKeywordLane` past its own floor. Memories don't count: "I live in Cork" must not steer Cork's
+    /// found by `HashingKeywordLane` past its own floor, on a question that says the thing is theirs. Memories don't count: "I live in Cork" must not steer Cork's
     /// founding year. The plain turn carries those chunks, budgeted, with its rules, which let a
     /// well-known fact stand; no lookup leaves the device.
     ///
