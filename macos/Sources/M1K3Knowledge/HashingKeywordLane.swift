@@ -42,6 +42,10 @@
 //  The floor was chosen on the development set alone (see `floor`). Confidence 0.7: pinned in
 //  HashingKeywordLaneTests; small libraries only in the sets measured, nothing run on a phone.
 //  Open: stop words for other languages; CJK text is not split into words.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 (2) — plurals: where no dictionary form comes back they are
+//  spelled out (`numberForms`), and whether one does is asked of the lemmatiser itself (`hasLemmas`): inside the
+//  app on the iOS 27.2 Simulator the system offers lemmas and returns none. The accuracy figures were measured
+//  with lemmas, on a Mac; whether a real iPhone has them is unchecked. Confidence 0.65.
 //
 
 import Foundation
@@ -148,14 +152,17 @@ public enum HashingKeywordLane {
         return terms
     }
 
+    /// Asked of a plural it must know. The system's own list of what it can do is no guide: inside the app on
+    /// the iOS 27.2 Simulator it offered lemmas and returned none.
     static func hasLemmas(_ language: String) -> Bool {
-        guard !lemmasOff else { return false }
-        #if canImport(NaturalLanguage)
-            return NLTagger.availableTagSchemes(for: .word, language: NLLanguage(language)).contains(.lemma)
-        #else
-            return false
-        #endif
+        guard let (plural, singular) = lemmaProbes[language] else { return false }
+        return lemmas(of: plural, language: language)[plural] == singular
     }
+
+    private static let lemmaProbes: [String: (String, String)] = [
+        "en": ("dogs", "dog"), "de": ("hunde", "hund"), "fr": ("chiens", "chien"), "es": ("perros", "perro"),
+        "pt": ("gatos", "gato"),
+    ]
 
     /// A word with its likely plural and singular, by the plain "s" rules of English and the Romance languages.
     /// Only a stand-in for lemmas: an odd extra form matches nothing.
@@ -231,7 +238,7 @@ public enum HashingKeywordLane {
         return "en"
     }
 
-    /// Tests stand in for a system with no dictionary forms (the iOS 27.2 Simulator has none).
+    /// Tests stand in for the iOS 27.2 Simulator, where the app is told there are dictionary forms and gets none.
     @TaskLocal static var lemmasOff = false
 
     /// Each word of `text` to its dictionary form, where the system knows one ("dormers" → "dormer").
