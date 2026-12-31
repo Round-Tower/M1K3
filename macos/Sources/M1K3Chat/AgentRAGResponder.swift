@@ -336,6 +336,10 @@
 //  Review: Kev + claude-sonnet-5-6, 2026-12-31 — two hashing-arm and source fixes: a kept document beats a
 //  lookup only when the question says it is theirs (`documentsBeatALookup`), and a web answer's unread passages
 //  are noted so they are not listed under it (`UnreadSourcesLedger`; every arm). Confidence 0.8.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 (2) — folded an independent review: the hashing arm's agent turn
+//  with web tools carries no passages; the word search reads the typed words, not an attached file; a retried web
+//  answer lists no unread document; no document cosine is run there; the notice says whether lemmas work.
+//  Confidence 0.75.
 //
 
 import Foundation
@@ -733,7 +737,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             // own city when the query leaned even slightly documentary).
             let retrieved = try store.searchGrounding(
                 query: question, queryVector: queryVector,
-                documentLimit: topK, memoryLimit: memoryTopK,
+                // The hashing arm's documents come from the word search below, so none are ranked by cosine.
+                documentLimit: HashingKeywordLane.serves(embedder.fingerprint) ? 0 : topK, memoryLimit: memoryTopK,
                 excludedKinds: excludedKinds
             )
             // Gate on relevance: each lane ALWAYS returns something, even for "what
@@ -753,14 +758,16 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             Self.logGateDecision(retrieved: retrieved, kept: chunks + memories)
             // On the hashing arm documents are found by their words, not the hashed cosine, which mostly
             // measured function words (HashingKeywordLane). Memories keep the cosine lane above.
-            // A store error leaves the cosine lane's answer: never a reason to fail the turn.
+            // A store error answers without documents: never a reason to fail the turn.
             do {
+                let typed = Self.typedWords(question)
                 if let found = try HashingKeywordLane.search(
-                    store: store, query: question, fingerprint: embedder.fingerprint,
+                    store: store, query: typed, fingerprint: embedder.fingerprint,
                     excludedKinds: excludedKinds, limit: topK
                 ) {
                     chunks = found
-                    Self.log.notice("hashing document search: \(found.count, privacy: .public) chunk(s)")
+                    let language = HashingKeywordLane.language(of: typed)
+                    Self.log.notice("hashing document search: \(found.count, privacy: .public) chunk(s), lemmas \(language, privacy: .public) \(HashingKeywordLane.hasLemmas(language), privacy: .public)")
                 }
             } catch {
                 Self.log.notice("hashing document search failed: \(error.localizedDescription, privacy: .public)")
@@ -1017,10 +1024,19 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                     agentTools = ToolDispatch.homePalette(agentTools)
                     if ToolDispatch.wantsTheWebToo(question) { closing = AppLines.line(AppLines.documentOnly, for: question) }
                 }
+                // The hashing arm keeps a passage for a shared word or two. An agent that can reach the web writes
+                // its own queries, so there it gets none the question didn't name (a named one has no web beside it).
+                var agentChunks = turnChunks
+                if HashingKeywordLane.serves(embedder.fingerprint),
+                   agentTools.contains(where: { ToolPalettePolicy.webToolNames.contains($0.name) })
+                {
+                    agentChunks = []
+                    unreadSources.note(turnChunks)
+                }
                 await runAgentTurn(
                     question: question,
                     images: images,
-                    chunks: turnChunks,
+                    chunks: agentChunks,
                     memories: cappedMemories,
                     history: history,
                     tools: agentTools,
@@ -1083,7 +1099,16 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// the thing is theirs ("my", "our"). A world question answered from a private document is the worse miss.
     private func documentsBeatALookup(_ question: String, chunks: [ChunkHit]) -> Bool {
         guard Self.keptUserDocument(chunks) else { return false }
-        return !HashingKeywordLane.serves(embedder.fingerprint) || HashingKeywordLane.saysItIsTheirs(question)
+        return !HashingKeywordLane.serves(embedder.fingerprint)
+            || HashingKeywordLane.saysItIsTheirs(Self.typedWords(question))
+    }
+
+    /// The message without any attached file's text, or the line that stands in for it.
+    static func typedWords(_ question: String) -> String {
+        guard FileAttachment.carriesContextBlocks(question) else { return question }
+        let marked = FileAttachment.omittingContextBlocks(from: question)
+        guard let end = marked.range(of: "\n\n") else { return "" }
+        return String(marked[end.upperBound...])
     }
 
     /// Whether the kept document-lane chunks hold one of the USER's own documents, the premise
@@ -1704,10 +1729,10 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             onActivity: onActivity, continuation: continuation
         )
         // A web answer is written from what the tools returned: the kept passages were not in its prompt, bar
-        // any document text put beside the results. The synthesis step below does read them.
-        let fromTheWeb = ran.contains { ToolDispatch.webSourced.contains($0.plan.tool.name) }
-        let unread = fromTheWeb ? chunks.filter { chunk in held?.contains(chunk.content) != true } : []
-        if answered { unreadSources.note(unread) }
+        // any document text put beside the results. So is the synthesis below, which reads the results alone.
+        if ran.contains(where: { ToolDispatch.webSourced.contains($0.plan.tool.name) }) {
+            unreadSources.note(chunks.filter { chunk in held?.contains(chunk.content) != true })
+        }
         let steps = ran.enumerated().map { index, result in
             ReasoningStep(
                 iteration: index + 1, thought: "",
@@ -1721,7 +1746,6 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             if Task.isCancelled { return .answered }
             // The synthesis step isn't told that the answer is missing, so it would make one up.
             if notThere {
-                unreadSources.note(unread)
                 continuation.yield(LookupCheck.missMessage)
                 let sources = provenanceBlocks(for: AgentResult(
                     conclusion: "", toolsUsed: ran.map { $0.plan.tool.name }, iterations: steps.count, reasoningTrace: steps
