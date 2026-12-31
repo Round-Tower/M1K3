@@ -2256,3 +2256,61 @@ struct DocumentStaysHomeTurnTests {
         #expect(away.prompts.first?.contains("web_search: ") == true)
     }
 }
+
+/// What is listed under an answer is what the answer was written from (2026-12-31).
+@MainActor
+struct WebAnswerSourcesTurnTests {
+    private static let lease = "9 Pets\nThe lease says pets need the landlord's written consent."
+
+    /// The titles listed under the answer in the chat, and in the headless (MCP) answer's text.
+    private func turn(
+        _ question: String, pick: String = "web_search", output: String = "1. Renting law - https://rent.example/pets"
+    ) async throws -> (listed: [String], headless: String) {
+        let store = try KnowledgeStore()
+        try await DocumentIngester(store: store, embedder: HashingEmbeddingService()).ingest(
+            title: "Apartment lease", pages: [DocumentPage(pageNumber: 1, text: Self.lease)]
+        )
+        func responder() -> AgentRAGResponder {
+            let route = PlainTurnRoute(
+                decide: { _ in .init(verdict: .tools, probability: 0.9) }, instructions: nil,
+                pick: { @Sendable _, _, _ in ToolPick(tool: pick, query: "pets landlord") }
+            )
+            return AgentRAGResponder(
+                store: store, embedder: HashingEmbeddingService(), provider: Scripted(["An answer [Apartment lease].", "An answer [Apartment lease]."]),
+                toolsProvider: { [Recording(name: "web_search", output: output, calls: Calls())] },
+                plainRouteProvider: { route }
+            )
+        }
+        let session = ChatSession(responder: responder())
+        await session.send(question)
+        let headless = try await HeadlessAsk.answer(question, using: responder())
+        return (session.messages.last?.sources.map(\.itemTitle) ?? [], headless)
+    }
+
+    @Test("a web answer does not list a document it never read")
+    func webAnswer() async throws {
+        let result = try await turn("can a landlord refuse pets?")
+        #expect(result.listed.isEmpty)
+        #expect(!result.headless.contains("Sources:"))
+    }
+
+    @Test("nor does the line that says the search brought nothing back")
+    func searchMiss() async throws {
+        let result = try await turn("can a landlord refuse pets?", output: "Error: web search failed: offline.")
+        #expect(result.listed.isEmpty)
+        #expect(!result.headless.contains("Sources:"))
+    }
+
+    @Test("a turn answered from the document still lists it")
+    func documentAnswer() async throws {
+        let result = try await turn("can a landlord refuse pets?", pick: ToolPick.noTool)
+        #expect(result.listed == ["Apartment lease"])
+        #expect(result.headless.contains("Sources:"))
+    }
+
+    @Test("asked for the document and the web, the document is read and listed")
+    func both() async throws {
+        let result = try await turn("What does my lease say about pets? Search the web too.")
+        #expect(result.listed == ["Apartment lease"])
+    }
+}

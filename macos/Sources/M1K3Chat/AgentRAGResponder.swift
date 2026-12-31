@@ -333,6 +333,9 @@
 //  could no longer run. Confidence 0.85.
 //  Review: Kev + claude-sonnet-5-6, 2026-12-31 — on the hashing arm the document chunks are HashingKeywordLane's
 //  ranked find, not the cosine lane plus one strict-AND chunk. Gemma and Qwen arms untouched. Confidence 0.75.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 — two hashing-arm and source fixes: a kept document beats a
+//  lookup only when the question says it is theirs (`documentsBeatALookup`), and a web answer's unread passages
+//  are noted so they are not listed under it (`UnreadSourcesLedger`; every arm). Confidence 0.8.
 //
 
 import Foundation
@@ -362,6 +365,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// The URLs this turn's app-built provenance block cited (#839); drained by `collectedCitedURLs()`.
     private let citedLedger = CitedURLLedger()
     private let searchMissLedger = SearchMissLedger()
+    private let unreadSources = UnreadSourcesLedger()
     /// The user's reasoning preference, read fresh each turn (Settings picker:
     /// Auto / Always think / Fast answers) — same per-turn pattern as tools.
     private let thinkingModeProvider: @Sendable () -> ThinkingMode
@@ -703,6 +707,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         _ = sourceCollector?.drain()
         _ = citedLedger.drain()
         _ = searchMissLedger.drain()
+        _ = unreadSources.drain()
         // Self-query router (prompt-hardening v2): a question about M1K3
         // itself never touches retrieval — nothing embedded, nothing injected
         // — and the corpus-reaching tools are withheld from the turn below.
@@ -1617,6 +1622,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 return outcome
             }
             Self.log.notice("tool dispatch: the search brought nothing back — said so, nothing generated")
+            unreadSources.note(chunks)
             continuation.yield(Self.searchMissLine(retry: searchWorthRetrying, for: question))
             return .answered
         }
@@ -1697,6 +1703,11 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             rules: notThere ? LookupCheck.missRules : Self.dispatchRules,
             onActivity: onActivity, continuation: continuation
         )
+        // A web answer is written from what the tools returned: the kept passages were not in its prompt, bar
+        // any document text put beside the results. The synthesis step below does read them.
+        let fromTheWeb = ran.contains { ToolDispatch.webSourced.contains($0.plan.tool.name) }
+        let unread = fromTheWeb ? chunks.filter { chunk in held?.contains(chunk.content) != true } : []
+        if answered { unreadSources.note(unread) }
         let steps = ran.enumerated().map { index, result in
             ReasoningStep(
                 iteration: index + 1, thought: "",
@@ -1710,6 +1721,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             if Task.isCancelled { return .answered }
             // The synthesis step isn't told that the answer is missing, so it would make one up.
             if notThere {
+                unreadSources.note(unread)
                 continuation.yield(LookupCheck.missMessage)
                 let sources = provenanceBlocks(for: AgentResult(
                     conclusion: "", toolsUsed: ran.map { $0.plan.tool.name }, iterations: steps.count, reasoningTrace: steps
@@ -2154,6 +2166,10 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
 
     public func collectedSearchMiss() -> Bool {
         searchMissLedger.drain()
+    }
+
+    public func collectedUnreadSources() -> Set<UUID> {
+        unreadSources.drain()
     }
 
     public func collectedSources() -> [ChunkHit] {
@@ -2821,6 +2837,22 @@ final class CitedURLLedger: Sendable {
 
     func drain() -> [String] {
         urls.withLock { held in
+            defer { held = [] }
+            return held
+        }
+    }
+}
+
+/// The turn's kept passages that its answer was written without.
+final class UnreadSourcesLedger: Sendable {
+    private let unread = Mutex<Set<UUID>>([])
+
+    func note(_ chunks: [ChunkHit]) {
+        unread.withLock { $0.formUnion(chunks.map(\.chunkID)) }
+    }
+
+    func drain() -> Set<UUID> {
+        unread.withLock { held in
             defer { held = [] }
             return held
         }

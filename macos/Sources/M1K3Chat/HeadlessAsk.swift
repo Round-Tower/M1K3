@@ -25,6 +25,8 @@
 //  `ask_m1k3` answer shipped M1K3's suggestion-chip scaffolding as prose.
 //  Caught live while verifying #97 over MCP. Now split in ChatSession's order —
 //  before citation validation, because the trailer is not answer text.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 — passages a web answer was written without are left out, as in the
+//  chat (`collectedUnreadSources`). Confidence 0.85.
 //
 
 import Foundation
@@ -67,7 +69,8 @@ public enum HeadlessAsk {
         // There is nowhere to put the parsed questions here — a headless caller
         // has no chips — so they are dropped, not surfaced.
         let (answerText, _) = FollowUpSplit.split(answerWithFollowUps)
-        let merged = ChatSession.mergeSources(injected, responder.collectedSources())
+        let unread = responder.collectedUnreadSources()
+        let merged = ChatSession.mergeSources(injected.filter { !unread.contains($0.chunkID) }, responder.collectedSources())
         let validation = await CitationValidator.validate(responseText: answerText, against: merged)
         let polished = MessageTextPolish.polish(validation.cleanedText)
         // Floor (test-report F1): the model emitted no usable answer — common on
