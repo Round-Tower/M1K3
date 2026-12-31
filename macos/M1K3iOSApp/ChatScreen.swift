@@ -1436,6 +1436,7 @@ struct ChatScreen: View {
                     if await !core.read(question, source: source), composer.isEmpty, pendingFiles.isEmpty {
                         composer.giveBack(question)
                         pendingFiles = files
+                        noteReadInParts()
                     }
                 } else {
                     await core.send(question)
