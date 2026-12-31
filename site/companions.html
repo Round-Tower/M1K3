@@ -34,8 +34,8 @@
   "description": "M1K3's voice mode has an opt-in cast of low-poly 3D companions, rendered entirely on-device with RealityKit.",
   "url": "https://m1k3.app/companions",
   "image": "https://m1k3.app/og.png",
-  "author": { "@type": "Organization", "name": "Round Tower", "url": "https://round-tower.ie" },
-  "publisher": { "@type": "Organization", "name": "Round Tower", "url": "https://round-tower.ie" },
+  "author": { "@type": "Organization", "@id": "https://round-tower.ie/#organisation", "name": "Round Tower", "url": "https://round-tower.ie" },
+  "publisher": { "@type": "Organization", "@id": "https://round-tower.ie/#organisation", "name": "Round Tower", "legalName": "Round Tower Software Limited", "url": "https://round-tower.ie" },
   "datePublished": "2026-07-17",
   "dateModified": "2026-09-09"
 }
@@ -246,6 +246,10 @@
      devices. Private by design.", Kev's 2026-10-20 ruling, live with iOS 1.2.0). Confidence 0.9.
      Review: Kev + claude-fable-5.1, 2026-11-06 — the CTA band: Apple's own badge (site/badges, as supplied) replaces the
      text button; the source button carries GitHub's mark and reads "Source"; the footer credits the service marks.
-     Confidence 0.85. -->
+     Confidence 0.85.
+     Review: claude-fable-5.2, 2026-12-31 — the JSON-LD author and publisher point at the studio's one node
+     (@id https://round-tower.ie/#organisation, declared on round-tower.ie) and the publisher's legalName is spelled
+     in full, so a search engine or an assistant reads one company across our sites. Visible copy untouched;
+     dateModified NOT bumped. Confidence 0.85. -->
 </body>
 </html>

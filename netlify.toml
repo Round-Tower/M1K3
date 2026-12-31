@@ -23,14 +23,26 @@
   # Two equal refs mean "unknown", so build. Both cases: macos/tools/site/test_netlify_ignore.py.
   ignore = "test $CACHED_COMMIT_REF != $COMMIT_REF && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ':/site' ':/netlify.toml'"
 
-# No CSP yet. The type is self-hosted now (site/fonts.css), so nothing external
-# needs whitelisting — a strict CSP is a follow-up; the inline scripts and the
-# blob: worker the 3D scene uses need their own allowances first.
+# Security headers, pinned by macos/tools/site/test_security_headers.py.
+# Framing is refused now: X-Frame-Options for old browsers, frame-ancestors for the rest
+# (it only counts in an enforcing header, so it has its own).
+# The full Content-Security-Policy is REPORT-ONLY (2026-12-31): a browser logs what it would
+# have blocked and blocks nothing. That line is generated: macos/tools/site/csp.py hashes every
+# inline script, so run it after editing one. To enforce: check the console is clean in Safari
+# and Firefox (it is in Chrome and in a WebKit build), then send the generated value as
+# Content-Security-Policy, in place of both the frame-ancestors line and the Report-Only line.
+# Permissions-Policy switches off what no page uses. Three features stay on for this origin:
+# the "Send it to my Mac" share sheet, the copy buttons, and /vr's headset session.
+# No Strict-Transport-Security here: Netlify already sends it on the custom domains.
 [[headers]]
   for = "/*"
   [headers.values]
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "DENY"
+    Content-Security-Policy = "frame-ancestors 'none'"
+    Content-Security-Policy-Report-Only = "default-src 'self'; script-src 'self' 'sha256-2BB6RMA6S+F/pVCTOXOzt2bxZEddJqXXVuYvtKgtUD8=' 'sha256-bsvehzJrW5fGKGy/ipFtisqxYOA7wte4q0a5zvJN9Vo=' 'sha256-j87jfTnPkn+5T0BtA9//kABq6oFKIqhD4rCO3gOZVz0=' 'sha256-13Y5o/tqt/nps3wLGkI/cOFORtQNY7jk9kVl2t6OYvw=' 'sha256-tRtVTdZizUJxmX/pA11z4ZSPELmRUsPn4W4R1Nu0u4w=' 'sha256-t28PAoHa+F4TdlhyFUkn0JlPHH8KV2kYznt/gIPsZDo=' 'sha256-Xu4SYcsI1BRbt7P1o0Lg+URolw2x03DF0BOaFxNQJjE=' https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    Permissions-Policy = "accelerometer=(), autoplay=(), bluetooth=(), camera=(), clipboard-read=(), display-capture=(), encrypted-media=(), geolocation=(), gyroscope=(), hid=(), idle-detection=(), magnetometer=(), microphone=(), midi=(), payment=(), picture-in-picture=(), publickey-credentials-get=(), screen-wake-lock=(), serial=(), usb=(), clipboard-write=(self), web-share=(self), xr-spatial-tracking=(self)"
 
 # One canonical host. m1k3.ai and m1k3.bot are domain aliases on this site and,
 # without these rules, serve the whole site with a 200. Google then indexes the

@@ -35,7 +35,7 @@
   "url": "https://m1k3.app/terms",
   "inLanguage": "en",
   "isPartOf": { "@type": "WebSite", "name": "M1K3", "url": "https://m1k3.app/" },
-  "publisher": { "@type": "Organization", "name": "Round Tower", "legalName": "Round Tower Software Ltd", "url": "https://round-tower.ie" },
+  "publisher": { "@type": "Organization", "@id": "https://round-tower.ie/#organisation", "name": "Round Tower", "legalName": "Round Tower Software Limited", "url": "https://round-tower.ie" },
   "datePublished": "2026-10-18",
   "dateModified": "2026-12-30"
 }
@@ -228,6 +228,10 @@
      the code 2026-12-11) and app/docs/adr 0006 and 0007; I did not re-read the network code. Confidence 0.7.
      Review: Kev + claude-opus-5.6, 2026-12-30 (2) — §6 points at the new privacy-android.html instead of listing
      Android's moments, and §3 no longer ties ML Kit to phones that use Gemini Nano: the app checks for it at every
-     launch. An audit of the Android code found both. Confidence 0.75. The solicitor's read above still stands. -->
+     launch. An audit of the Android code found both. Confidence 0.75. The solicitor's read above still stands.
+     Review: claude-fable-5.2, 2026-12-31 — the JSON-LD author and publisher point at the studio's one node
+     (@id https://round-tower.ie/#organisation, declared on round-tower.ie) and the publisher's legalName is spelled
+     in full, so a search engine or an assistant reads one company across our sites. Visible copy untouched;
+     dateModified NOT bumped. Confidence 0.85. -->
 </body>
 </html>
