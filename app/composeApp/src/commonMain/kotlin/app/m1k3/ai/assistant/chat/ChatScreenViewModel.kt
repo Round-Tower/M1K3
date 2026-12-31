@@ -118,6 +118,7 @@ private val logger = Logger.withTag("ChatScreenViewModel")
  * Review: Kev + claude-sonnet-5-6, 2026-12-31 (after an independent review): the reply waits for nothing, stops a
  * running answer, and survives a brain switch, a return after time away and failing storage. Confidence 0.8, tested
  * against fakes; not run on a phone.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (the PR's review): every event of a turn is checked against its being stopped.
  */
 class ChatScreenViewModel(
     private var aiEngine: BaseLlmEngine,
@@ -1590,8 +1591,9 @@ class ChatScreenViewModel(
         if (!_uiState.value.generationState.isGenerating) return
         answering?.let { job ->
             job.cancel()
+            // Pruned here, on the main thread: a job can finish on another.
+            stoppedAnswers.removeAll { it.isCompleted }
             stoppedAnswers += job
-            job.invokeOnCompletion { stoppedAnswers -= job }
         }
         aiEngine.stopGeneration()
         val cut = _uiState.value.messages.lastOrNull()?.takeIf { !it.isUser } ?: return
@@ -2274,6 +2276,8 @@ class ChatScreenViewModel(
 
         try {
             useCase.execute(prompt, confirmedToolIds, deviceContext, turnFacts, read, document = document, ownWords = ownWords).collect { event ->
+                // Nothing of an answer that was stopped for other words lands after them (the fixed crisis reply).
+                currentCoroutineContext().ensureActive()
                 when (event) {
                     is ChatEvent.Started -> {
                         _uiState.update { it.copy(generationState = GenerationState.Thinking) }
