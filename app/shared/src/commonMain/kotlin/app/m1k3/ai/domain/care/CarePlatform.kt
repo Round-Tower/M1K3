@@ -10,5 +10,5 @@ package app.m1k3.ai.domain.care
 /** A pattern read as ICU reads it, which is how the Mac reads these: `\b` and `\w` know "é" is a letter. */
 internal expect fun careRegex(pattern: String): Regex
 
-/** The country of the phone's region setting, not where the person is (the Mac does the same), or null. */
+/** The country of the phone's region setting, or null: the last resort of [CareCountry]. */
 expect fun phoneRegion(): String?

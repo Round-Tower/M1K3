@@ -12,6 +12,9 @@ package app.m1k3.ai.domain.care
  *
  * Signed: Kev + claude-sonnet-5-6, 2026-12-31, Confidence 0.75 (words and numbers are pinned to the Mac's; no
  * clinician has read them). Prior: none (new file).
+ * Review: Kev + claude-opus-5-6, 2026-12-31 — the country comes from the phone's network, then its SIM, then the region setting
+ * ([CareCountry]), where the Mac has the setting alone: Kev's Pixel, in Ireland, was set to American English and would have
+ * been given 988. Confidence unchanged.
  * Open: numbers go stale; re-read the pages in the Mac's eval note before each release.
  */
 object CrisisReply {

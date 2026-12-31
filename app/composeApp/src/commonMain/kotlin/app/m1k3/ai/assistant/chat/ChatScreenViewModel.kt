@@ -188,7 +188,7 @@ class ChatScreenViewModel(
     private val offerFollowUps: () -> Boolean = { true },
     /** The time now, in epoch milliseconds: what [TimeAway] reads. A test runs it ahead. */
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
-    /** The phone's region, for the number to ring ([CrisisReply]). */
+    /** The country whose number is given ([CrisisReply]): the app passes the phone's network first (CareCountry). */
     private val region: () -> String? = ::phoneRegion,
 ) : ViewModel() {
     // ===== Use Cases (lazy initialization) =====
