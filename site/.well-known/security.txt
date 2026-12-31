@@ -1,0 +1,10 @@
+# Reporting a security or privacy problem in M1K3 or on m1k3.app (RFC 9116).
+# Please do not open a public issue. By email, put [M1K3 SECURITY] in the subject.
+# What we treat as high priority, and when you will hear back, is in the policy below.
+
+Contact: https://github.com/Round-Tower/M1K3/security/advisories/new
+Contact: mailto:hello@round-tower.ie
+Expires: 2027-12-31T00:00:00Z
+Preferred-Languages: en
+Canonical: https://m1k3.app/.well-known/security.txt
+Policy: https://github.com/Round-Tower/M1K3/blob/master/SECURITY.md
