@@ -1,6 +1,62 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "This PDF is locked with a password. Save a copy without one, then add that." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses PDF ist mit einem Passwort geschützt. Sichere eine Kopie ohne Passwort und füge sie hinzu."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este PDF está protegido con contraseña. Guarda una copia sin contraseña y añádela."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce PDF est protégé par un mot de passe. Enregistre une copie sans mot de passe, puis ajoute-la."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este PDF está protegido por senha. Salve uma cópia sem senha e adicione-a."
+          }
+        }
+      }
+    },
+    "This PDF has no pages." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses PDF hat keine Seiten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este PDF no tiene páginas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce PDF n’a aucune page."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este PDF não tem páginas."
+          }
+        }
+      }
+    },
     "Call" : {
       "localizations" : {
         "de" : {
@@ -195,6 +251,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O M1K3 não encontrou nenhum texto. Se for uma digitalização ou uma foto, a escrita pode ser à mão ou fraca demais para ler."
+          }
+        }
+      }
+    },
+    "M1K3 couldn’t open this PDF. The file may be damaged." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 konnte dieses PDF nicht öffnen. Die Datei ist vielleicht beschädigt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 no ha podido abrir este PDF. Puede que el archivo esté dañado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 n’a pas pu ouvrir ce PDF. Le fichier est peut-être endommagé."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O M1K3 não conseguiu abrir este PDF. O arquivo pode estar danificado."
           }
         }
       }

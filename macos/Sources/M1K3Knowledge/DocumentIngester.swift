@@ -26,6 +26,7 @@
 //  the file off the caller's actor (`@concurrent`) and answers a re-dropped PDF from the index before reading it.
 //  Confidence 0.85.
 
+import CryptoKit
 import Foundation
 
 public struct DocumentIngester: Sendable {
@@ -218,6 +219,14 @@ public struct DocumentIngester: Sendable {
         // Mapped where the volume allows it: a 300 MB scan is paged in as PDFKit reads it, not copied whole.
         let data = try await Self.offCallerActor { try Data(contentsOf: fileURL, options: .mappedIfSafe) }
         return try await ingestPDF(title: title, data: data, sourceRef: sourceRef, progress: progress)
+    }
+
+    /// A `sourceRef` for a picked file that changes when its contents do: a revised lease saved over the old one is a
+    /// new document, never the old text under the new file's name. The path alone cannot tell (2026-12-31).
+    @concurrent
+    public static func contentRef(for fileURL: URL) async throws -> String {
+        let digest = try await offCallerActor { try SHA256.hash(data: Data(contentsOf: fileURL, options: .mappedIfSafe)) }
+        return "sha256:" + digest.map { String(format: "%02x", $0) }.joined()
     }
 
     /// Runs a blocking read off the caller's actor: the seam the test drives from the main actor.

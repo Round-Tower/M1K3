@@ -79,7 +79,7 @@ struct ShellConcurrencyWiringScanTests {
     @Test("neither shell reads a dropped file on the main actor: the ingester reads it (findings 22 and 31)")
     func ingestReadsOffMain() throws {
         for path in ["M1K3App/AppEnvironment.swift", "M1K3iOSApp/AppCore.swift"] {
-            let ingest = try Self.member("func ingest(url: URL) async {", in: Self.source(path))
+            let ingest = try Self.member("func ingest(url: URL) async", in: Self.source(path))
             let handsOver = try Regex(#"ingester\.ingest\(\s*fileURL:\s*url"#)
             #expect(ingest.firstMatch(of: handsOver) != nil, "\(path) does not hand the URL to the ingester")
             #expect(!ingest.contains("contentsOf:"), "\(path) reads the file itself, on the main actor")

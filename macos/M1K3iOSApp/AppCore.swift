@@ -1852,7 +1852,9 @@ final class AppCore {
     /// Ingest a user-picked file (PDF or UTF-8 text) into the RAG store. A scanned PDF's pages are read
     /// on the device (Vision), with progress in the banner; a file with no text anywhere is refused by
     /// name, and that failure stays up until the next import (the first App Store review missed a 6 s one).
-    func ingest(url: URL) async {
+    /// The chat's ＋ uses what came of it (`ChatScreen.importDocument`); the Library shows the banner.
+    @discardableResult
+    func ingest(url: URL) async -> Result<DocumentIngester.IngestResult, any Error> {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let title = url.deletingPathExtension().lastPathComponent
@@ -1861,8 +1863,9 @@ final class AppCore {
         defer { if ingestingToken == token { ingestingToken = nil } }
         do {
             // The ingester reads the file itself, off the main actor: a Files or iCloud pick can stall the read.
+            // Known by its contents, not its path: a file saved over since is read again.
             let result = try await ingester.ingest(
-                fileURL: url, title: title, sourceRef: url.absoluteString,
+                fileURL: url, title: title, sourceRef: DocumentIngester.contentRef(for: url),
                 progress: { [weak self] step in
                     Task { @MainActor in
                         guard let self, self.ingestingToken == token else { return }
@@ -1880,9 +1883,14 @@ final class AppCore {
                 : String(localized: "Indexed “\(title)” — \(chunks) chunks.\(scans)")
             refreshCounts()
             scheduleIngestStatusClear()
+            return .success(result)
         } catch {
             if ingestingToken == token { ingestingToken = nil }
-            lastIngestStatus = String(localized: "Couldn’t index “\(title)”: \(error.localizedDescription)")
+            // Taken back by the person who picked it: nothing failed.
+            lastIngestStatus = error is CancellationError
+                ? nil
+                : String(localized: "Couldn’t index “\(title)”: \(error.localizedDescription)")
+            return .failure(error)
         }
     }
 
@@ -1922,10 +1930,14 @@ final class AppCore {
     /// An item's text for the Library's reader, stitched on the chunker's overlaps (`DocumentRenderer.readableBody`)
     /// and read off the main actor: a long PDF is a large read. The user's own corpus, shown to the user.
     func libraryText(for item: KnowledgeItem) async -> String {
+        await libraryText(id: item.id, kind: item.kind)
+    }
+
+    func libraryText(id: UUID, kind: KnowledgeKind) async -> String {
         let store = store
         return await Task.detached(priority: .userInitiated) {
-            let chunks = (try? store.chunks(forItem: item.id)) ?? []
-            return DocumentRenderer.readableBody(chunks, kind: item.kind)
+            let chunks = (try? store.chunks(forItem: id)) ?? []
+            return DocumentRenderer.readableBody(chunks, kind: kind)
         }.value
     }
 
