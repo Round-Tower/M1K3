@@ -19,6 +19,8 @@
 //  Review (same day, pre-push review): failures are counted (`ScanReport.failed`), a cancel is rethrown
 //  instead of read as a failed page, each render drains in an autorelease pool, and pages render from the
 //  crop box. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-31 — a locked PDF is refused as locked (its pages read as blank, so it was
+//  called handwritten or faint), and both errors have words for the person who picked the file. Confidence 0.85.
 //
 
 import CoreGraphics
@@ -26,9 +28,21 @@ import Foundation
 import PDFKit
 
 public enum PDFTextExtractor {
-    public enum ExtractError: Error, Sendable {
+    public enum ExtractError: Error, Sendable, Equatable, LocalizedError {
         case cannotOpen
+        case locked
         case empty
+
+        public var errorDescription: String? {
+            switch self {
+            case .cannotOpen:
+                String(localized: "M1K3 couldn’t open this PDF. The file may be damaged.", bundle: .module)
+            case .locked:
+                String(localized: "This PDF is locked with a password. Save a copy without one, then add that.", bundle: .module)
+            case .empty:
+                String(localized: "This PDF has no pages.", bundle: .module)
+            }
+        }
     }
 
     /// Scanned pages read from their images, pages the reader couldn't read, and pages past the cap.
@@ -148,6 +162,7 @@ public enum PDFTextExtractor {
     }
 
     private static func pages(from document: PDFDocument) throws -> [DocumentPage] {
+        guard !document.isLocked else { throw ExtractError.locked }
         guard document.pageCount > 0 else { throw ExtractError.empty }
         var out: [DocumentPage] = []
         out.reserveCapacity(document.pageCount)

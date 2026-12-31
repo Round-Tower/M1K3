@@ -58,4 +58,31 @@ struct AttachmentRoutingTests {
         #expect(!AttachmentRouting.imagesAccepted(brainSees: false, homeBrainActive: false))
         #expect(!AttachmentRouting.imagesAccepted(brainSees: false, homeBrainActive: true))
     }
+
+    // MARK: - PDFs (2026-12-31, Kev on the phone: the picker had the PDF grayed out)
+
+    @Test("the picker offers PDFs only where the shell can take one, whichever brain answers")
+    func pickerOffersPDFs() {
+        #expect(AttachmentRouting.contentTypes(imagesAccepted: true, documentsAccepted: true).contains(.pdf))
+        #expect(AttachmentRouting.contentTypes(imagesAccepted: false, documentsAccepted: true).contains(.pdf))
+        #expect(!AttachmentRouting.contentTypes(imagesAccepted: true).contains(.pdf))
+    }
+
+    @Test("a PDF is a document where the shell takes one, whatever the case of its extension")
+    func pdfRoutesToDocuments() {
+        let route = AttachmentRouting.route(
+            [url("lease.pdf"), url("SCAN.PDF"), url("notes.md"), url("cat.png")],
+            imagesAccepted: true, documentsAccepted: true
+        )
+        #expect(route.documents.map(\.lastPathComponent) == ["lease.pdf", "SCAN.PDF"])
+        #expect(route.files.map(\.lastPathComponent) == ["notes.md"])
+        #expect(route.images.map(\.lastPathComponent) == ["cat.png"])
+    }
+
+    @Test("a shell that takes no PDFs still gets it as a file, so it is refused by name and never dropped")
+    func pdfStaysAFileElsewhere() {
+        let route = AttachmentRouting.route([url("lease.pdf")], imagesAccepted: true)
+        #expect(route.documents.isEmpty)
+        #expect(route.files.map(\.lastPathComponent) == ["lease.pdf"])
+    }
 }

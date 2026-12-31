@@ -168,6 +168,10 @@ struct ChatSessionReadTests {
         #expect(ReadRoute.reads(files: [notes], draft: "what did they agree"))
         #expect(ReadRoute.reads(files: [notes], draft: "Summarise this"))
         #expect(ReadRoute.reads(files: [notes], draft: "tl;dr"))
+        // An attached PDF is asked about like any prose file, with no document named and no web search.
+        let guide = FileAttachment(filename: "Allotment Guide.PDF", extractedText: "Plots are cleared by 14 March.")
+        #expect(ReadRoute.reads(files: [guide], draft: "When does my plot have to be cleared by?"))
+        #expect(!ReadRoute.reads(files: [guide], draft: "Write a letter to the secretary about my plot"))
         #expect(!ReadRoute.reads(files: [notes], draft: "Draft an email to the board from these minutes"))
         #expect(!ReadRoute.reads(files: [notes], draft: "Translate this into French."))
         #expect(!ReadRoute.reads(files: [code], draft: "What does this do?"))

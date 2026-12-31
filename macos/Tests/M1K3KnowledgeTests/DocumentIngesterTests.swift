@@ -243,6 +243,26 @@ struct DocumentIngesterTests {
         #expect(second.itemID == first.itemID)
     }
 
+    @Test("a file saved over with new words is a new document; the same words from anywhere are the one already held")
+    func contentRefFollowsTheWords() async throws {
+        let store = try KnowledgeStore()
+        let ingester = DocumentIngester(store: store, embedder: HashingEmbeddingService())
+        let url = scratchFile("lease.txt"), copy = scratchFile("lease-copy.txt")
+        defer { for file in [url, copy] {
+            try? FileManager.default.removeItem(at: file)
+        } }
+        try "The rent is 900 euro.".write(to: url, atomically: true, encoding: .utf8)
+        try "The rent is 900 euro.".write(to: copy, atomically: true, encoding: .utf8)
+        let first = try await ingester.ingest(fileURL: url, title: "Lease", sourceRef: DocumentIngester.contentRef(for: url))
+        let same = try await ingester.ingest(fileURL: copy, title: "Lease", sourceRef: DocumentIngester.contentRef(for: copy))
+        #expect(same.wasDeduped && same.itemID == first.itemID)
+        try "The rent is 950 euro.".write(to: url, atomically: true, encoding: .utf8)
+        let revised = try await ingester.ingest(fileURL: url, title: "Lease", sourceRef: DocumentIngester.contentRef(for: url))
+        #expect(!revised.wasDeduped)
+        let words = try store.chunks(forItem: revised.itemID).map(\.content).joined()
+        #expect(words.contains("950"))
+    }
+
     @MainActor
     @Test("the file read runs off the caller's actor, even when the caller is the main actor")
     func fileReadLeavesTheMainActor() async throws {

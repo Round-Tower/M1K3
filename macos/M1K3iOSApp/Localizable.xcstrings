@@ -1,6 +1,91 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "I couldn’t find any text to read in “%@”." : {
+      "comment" : "%@ is a PDF's file name. M1K3 speaking, over the message box.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich habe in „%@“ keinen lesbaren Text gefunden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No he encontrado texto que leer en “%@”."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je n’ai trouvé aucun texte à lire dans « %@ »."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não encontrei texto para ler em “%@”."
+          }
+        }
+      }
+    },
+    "It’s in your Library too, so you can ask about it later." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es ist auch in deiner Bibliothek. So kannst du später danach fragen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "También está en tu biblioteca, para que puedas preguntarme más tarde."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il est aussi dans ta bibliothèque, pour que tu puisses m’interroger plus tard."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Também está na sua biblioteca, para você perguntar depois."
+          }
+        }
+      }
+    },
+    "I’ll read the parts that fit your question. It’s in your Library too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich lese die Teile, die zu deiner Frage passen. Es ist auch in deiner Bibliothek."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leeré las partes que encajan con tu pregunta. También está en tu biblioteca."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je lirai les passages qui répondent à ta question. Il est aussi dans ta bibliothèque."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vou ler as partes que combinam com a sua pergunta. Também está na sua biblioteca."
+          }
+        }
+      }
+    },
     "Mini and Lil write their answers on this device's own chip, not in a data centre." : {
       "comment" : "Settings, Energy. Mini and Lil are the brains' names; keep them as they are."
     },
@@ -5069,6 +5154,34 @@
         }
       }
     },
+    "Reading %@…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ wird gelesen …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leyendo %@…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture de %@…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lendo %@…"
+          }
+        }
+      }
+    },
     "Reading should feel effortless." : {
       "localizations" : {
         "de" : {
@@ -7284,6 +7397,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "·"
+          }
+        }
+      }
+    },
+    "“%@” is too long to add here, so it’s in your Library. Say “in my document” when you ask about it." : {
+      "comment" : "%@ is a PDF's file name. M1K3 speaking, over the message box.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ ist zu lang für hier, deshalb liegt es in deiner Bibliothek. Sag „in meinem Dokument“, wenn du danach fragst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” es demasiado largo para añadirlo aquí, así que está en tu biblioteca. Di “en mi documento” cuando preguntes por él."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » est trop long pour être ajouté ici, il est donc dans ta bibliothèque. Dis « dans mon document » quand tu m’interroges."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” é longo demais para adicionar aqui, então está na sua biblioteca. Diga “no meu documento” quando perguntar."
           }
         }
       }
