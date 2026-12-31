@@ -12,6 +12,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -52,6 +54,8 @@ interface Hearing {
  * Prior: none (new file).
  * Confidence: 0.75. The life of the models is tested against a fake; EarOnDeviceTest ran
  * it on Kev's Pixel 9a with the real files.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — a recording's pieces wait while somebody is speaking, which
+ * had pushed a live listen behind. Confidence unchanged.
  */
 class Ear(
     /** The recogniser's file and the speech-or-quiet file, gzipped; null when they are not on the phone. */
@@ -62,6 +66,7 @@ class Ear(
     private val thread: CoroutineDispatcher = Executors.newSingleThreadExecutor { Thread(it, "m1k3-ear") }.asCoroutineDispatcher(),
 ) : Hearing {
     private val scope = CoroutineScope(SupervisorJob() + thread)
+    private val lives = MutableStateFlow(0)
     private val _trouble = MutableStateFlow(false)
 
     /** Whether a live listen has failed or fallen behind since the app started: the phone's own recogniser listens then. */
@@ -82,7 +87,12 @@ class Ear(
     override suspend fun whole(
         samples: ShortArray,
         language: String,
-    ): String = using { native().whole(it, language, samples).decodeToString().let(EarTranscript::whole) }
+    ): String {
+        // Somebody speaking comes first: a piece of a recording holds the thread most of a second, and a live listen that
+        // waits for several falls behind. It goes in the gaps instead.
+        lives.first { it == 0 }
+        return using { native().whole(it, language, samples).decodeToString().let(EarTranscript::whole) }
+    }
 
     override suspend fun <T> live(
         language: String,
@@ -91,6 +101,7 @@ class Ear(
         // Kept in a variable, not returned: a listen cancelled while it opens would otherwise lose the handle, for good.
         var session = 0L
         var held = false
+        lives.update { it + 1 }
         try {
             withContext(thread) {
                 val models = hold()
@@ -107,6 +118,7 @@ class Ear(
             )
         } finally {
             withContext(NonCancellable + thread) {
+                lives.update { it - 1 }
                 if (session != 0L) native().end(session)
                 if (held) letGo()
             }

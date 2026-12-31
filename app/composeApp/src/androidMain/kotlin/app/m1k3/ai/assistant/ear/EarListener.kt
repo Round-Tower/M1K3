@@ -9,6 +9,8 @@ import kotlinx.coroutines.CancellationException
  *
  * Signed: Kev + claude-opus-5-6, 2026-12-31. Prior: none (new file). Confidence 0.8.
  * Review: Kev + claude-opus-5-6, 2026-12-31 (later) — the ears work out of sight ([worksUnseen]); a brain never takes over there.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — a brain is not asked if the person left while the ears were
+ * failing, and one that has a window is never trusted unseen, however it came to have it. Confidence 0.8.
  */
 class EarListener(
     private val ear: Hearing,
@@ -19,7 +21,10 @@ class EarListener(
 
     override fun worksUnseen(): Boolean = true
 
-    override suspend fun transcribe(wav: ByteArray): Result<String?> {
+    override suspend fun transcribe(
+        wav: ByteArray,
+        watched: () -> Boolean,
+    ): Result<String?> {
         val heardIn = language() ?: return Result.failure(IllegalStateException("the ears are not on this phone"))
         val samples = Wav.samples(wav) ?: return Result.failure(IllegalArgumentException("not a recording"))
         return try {
@@ -49,15 +54,18 @@ class EitherListener(
     override fun worksUnseen(): Boolean = !onSecond && first.canListen() && first.worksUnseen()
 
     /** Out of sight a failure is a failure: it waits for the person, and is not passed to a brain nobody is watching. */
-    override suspend fun transcribeUnseen(wav: ByteArray): Result<String?> = first.transcribeUnseen(wav)
-
-    override suspend fun transcribe(wav: ByteArray): Result<String?> {
-        if (!first.canListen()) return second.transcribe(wav)
-        val heard = first.transcribe(wav)
-        if (heard.isSuccess || !second.canListen()) return heard
+    override suspend fun transcribe(
+        wav: ByteArray,
+        watched: () -> Boolean,
+    ): Result<String?> {
+        if (first.canListen()) {
+            val heard = first.transcribe(wav, watched)
+            if (heard.isSuccess || !second.canListen()) return heard
+            if (!watched()) return heard
+        }
         onSecond = true
         return try {
-            second.transcribe(wav)
+            second.transcribe(wav, watched)
         } finally {
             onSecond = false
         }

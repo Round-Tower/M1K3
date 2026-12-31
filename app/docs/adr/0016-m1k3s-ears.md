@@ -33,8 +33,10 @@ the network (`SpeechWhere`). [What was measured](../evals/2026-12-31-ears/README
 8. **The ears write down out of sight** (`Listener.worksUnseen`; Kev, 2026-12-31: "let's do those follow ups"). ADR 0013's
    decision 6 was for the brain's sake: the chat's Stop and a brain switch cut its answer short and call it a success. Nothing
    does that to the ears. So a recording that ends with nobody there is written down then, and leaving no longer stops the
-   writing. The recorder's card stays up and says so, with the processor held awake for three minutes at most. If the ears fail
-   out of sight, the rest waits for the person: a brain is never put in their place unseen.
+   writing. The recorder's card stays up and says so, with the processor held awake for three minutes past the recording at most. Writing down
+   an older recording gets the same card, as one of Android's short services. If the ears fail
+   out of sight, the rest waits for the person: a brain is never put in their place unseen. A live listen comes first: a recording is
+   written in the gaps of a conversation, never over it.
 
 ## What this does not do
 

@@ -125,10 +125,11 @@ interface Listener {
      * What is said in [wav]. A null success means the brain was changed while it listened, so
      * what came back may be cut short and is thrown away.
      */
-    suspend fun transcribe(wav: ByteArray): Result<String?>
-
-    /** The same with the recorder out of sight: asked only of one that [worksUnseen], and only of what does. */
-    suspend fun transcribeUnseen(wav: ByteArray): Result<String?> = transcribe(wav)
+    suspend fun transcribe(
+        wav: ByteArray,
+        /** Whether the person is at the recorder, asked at the moment it matters: they can leave during the work. */
+        watched: () -> Boolean = { true },
+    ): Result<String?>
 }
 
 data class RecordingRow(
@@ -212,6 +213,8 @@ data class RecorderUiState(
  * Review: Kev + claude-opus-5-6, 2026-12-31 (later) — M1K3's ears write down out of sight ([Listener.worksUnseen]; Kev: "let's do
  * those follow ups"). A brain still waits for the person, because its answer can be cut short from another screen. Confidence
  * 0.7: tested against fakes; the screen-off half is Android's (RecorderService).
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — the listener is told whether the person is watching at the moment
+ * it matters; an ask that fails after they came back is asked again; a piece thrown away unseen is owed. Confidence 0.75.
  */
 class Recorder(
     private val microphone: Microphone,
@@ -241,6 +244,7 @@ class Recorder(
     /** Whether the recorder's screen is in front: the only time a brain writes anything down ([mayWrite]). */
     @Volatile
     private var present = false
+    private var departures = 0
 
     /**
      * A recording still to be written down when the person is back, and the notice it ended
@@ -403,9 +407,10 @@ class Recorder(
                     ""
                 } else {
                     val wav = Wav.pcm16(window, RecordingFiles.SAMPLE_RATE)
-                    val heard = if (present) listener.transcribe(wav) else listener.transcribeUnseen(wav)
+                    _state.update { it.copy(keepOpen = !listener.worksUnseen()) }
+                    val heard = hear(wav)
                     if (heard.isFailure) return if (present) say(RecorderCopy.FAILED) else waitForThem(startedAt)
-                    Transcripts.clean(heard.getOrNull() ?: return say(RecorderCopy.STOPPED))
+                    Transcripts.clean(heard.getOrNull() ?: return if (present) say(RecorderCopy.STOPPED) else waitForThem(startedAt))
                 }
             onShelf { shelf.keepPiece(startedAt, piece) }
             pieces += piece
@@ -424,14 +429,28 @@ class Recorder(
     }
 
     /**
+     * One window. An ask that failed while they were away had no brain to fall back on; if they are here again by the
+     * time it fails, it is asked again as it would have been had they stayed.
+     */
+    private suspend fun hear(wav: ByteArray): Result<String?> {
+        while (true) {
+            val here = present
+            val leavings = departures
+            val heard = listener.transcribe(wav) { present }
+            val wasAway = !here || departures != leavings
+            if (heard.isSuccess || !present || !wasAway) return heard
+        }
+    }
+
+    /**
      * The recorder has gone out of sight (Home, another app, the screen off). A recording under
      * way carries on if the phone is keeping the microphone open for it ([keptGoing]: the card is
-     * up, with its Stop); otherwise it stops and is kept. Either way a window being written down
-     * is abandoned (the finished ones are on the shelf), and nothing is written down until the
-     * person is back.
+     * up, with its Stop); otherwise it stops and is kept. Either way a window a brain is writing down
+     * is abandoned (the finished ones are on the shelf) until the person is back; M1K3's ears carry on.
      */
     fun left() {
         present = false
+        departures++
         if (!keptGoing()) stopWanted = true
         pauseWriting()
     }
@@ -442,6 +461,7 @@ class Recorder(
      */
     fun closed() {
         present = false
+        departures++
         stopWanted = true
         pauseWriting()
     }

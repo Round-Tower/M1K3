@@ -34,6 +34,7 @@ import kotlin.test.assertTrue
  *
  * Review: Kev + claude-opus-5-6, 2026-12-31 — M1K3's ears write out of sight (ADR 0016), and the card that watches the
  * recorder never sees a moment that reads as finished before it is. Confidence unchanged.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — coming back before a failure, and a piece thrown away unseen.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecorderTest {
@@ -151,12 +152,11 @@ class RecorderTest {
 
         override fun worksUnseen() = unseen
 
-        override suspend fun transcribeUnseen(wav: ByteArray): Result<String?> {
-            unseenAsks += heard.size + 1
-            return transcribe(wav)
-        }
-
-        override suspend fun transcribe(wav: ByteArray): Result<String?> {
+        override suspend fun transcribe(
+            wav: ByteArray,
+            watched: () -> Boolean,
+        ): Result<String?> {
+            if (!watched()) unseenAsks += heard.size + 1
             heard += (wav.size - Wav.HEADER_BYTES) / 2
             if (heard.size >= holdFrom) hold?.await()
             return answers.removeFirstOrNull() ?: Result.success("words ${heard.size}.")
@@ -676,6 +676,42 @@ class RecorderTest {
         recorder.stop()
         scope.advanceUntilIdle()
         assertEquals("$title. words 1.", library.filed.getValue(1_000).content)
+        assertEquals(listOf(1), listener.unseenAsks)
+    }
+
+    @Test
+    fun `an ask that fails after they went and came back is asked again as if they had stayed`() {
+        listener.unseen = true
+        listener.hold = CompletableDeferred()
+        listener.answers = ArrayDeque(listOf(Result.failure(IllegalStateException("gone"))))
+        kept()
+        val recorder = recorder()
+        recorder.transcribe(1_000)
+        scope.runCurrent()
+        recorder.left()
+        recorder.arrived()
+        listener.hold!!.complete(Unit)
+        scope.advanceUntilIdle()
+        assertEquals("$title. words 2.", library.filed.getValue(1_000).content)
+        assertNull(recorder.state.value.notice)
+    }
+
+    @Test
+    fun `a piece thrown away out of sight is still owed`() {
+        listener.unseen = true
+        listener.hold = CompletableDeferred()
+        listener.answers = ArrayDeque(listOf(Result.success(null)))
+        kept()
+        val recorder = recorder()
+        recorder.transcribe(1_000)
+        scope.runCurrent()
+        recorder.left()
+        listener.hold!!.complete(Unit)
+        scope.advanceUntilIdle()
+        assertTrue(library.filed.isEmpty())
+        recorder.arrived()
+        scope.advanceUntilIdle()
+        assertEquals("$title. words 2.", library.filed.getValue(1_000).content)
     }
 
     // The recorder's card watches these: a moment that reads as "nothing left to do" would take it down too soon.

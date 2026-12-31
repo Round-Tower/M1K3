@@ -18,7 +18,10 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Signed: Kev + claude-opus-5-6, 2026-12-31. Prior: none (new file). Confidence 0.8: the native side is a fake here. */
+/**
+ * Signed: Kev + claude-opus-5-6, 2026-12-31. Prior: none (new file). Confidence 0.8: the native side is a fake here.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — a recording waits for a speaker.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EarTest {
     private val dir: File = createTempDirectory("ear").toFile()
@@ -135,6 +138,23 @@ class EarTest {
             over.complete(Unit)
             listening.join()
             assertEquals(listOf("open", "begin", "end", "close"), native.calls, "closed as the listen ended, not a minute on")
+        }
+
+    @Test
+    fun `a recording waits while somebody is speaking, and goes on when they stop`() =
+        runTest {
+            val native = FakeNative()
+            val ear = ear(native)
+            val over = CompletableDeferred<Unit>()
+            val listening = launch { ear.live("en") { over.await() } }
+            runCurrent()
+            val writing = launch { ear.whole(ShortArray(5), "en") }
+            runCurrent()
+            assertFalse(native.calls.any { it.startsWith("whole") })
+            over.complete(Unit)
+            listening.join()
+            writing.join()
+            assertEquals("whole en 5", native.calls.last())
         }
 
     @Test

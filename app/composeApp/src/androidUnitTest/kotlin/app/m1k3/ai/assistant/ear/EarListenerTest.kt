@@ -13,6 +13,7 @@ import kotlin.test.assertTrue
 /**
  * Signed: Kev + claude-opus-5-6, 2026-12-31. Prior: none (new file). Confidence 0.85.
  * Review: Kev + claude-opus-5-6, 2026-12-31 (later) — out of sight the ears work alone.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — leaving, then failing; and ears that arrive mid-window.
  */
 class EarListenerTest {
     private class FakeHearing(
@@ -41,7 +42,10 @@ class EarListenerTest {
 
         override fun canListen() = can
 
-        override suspend fun transcribe(wav: ByteArray): Result<String?> {
+        override suspend fun transcribe(
+            wav: ByteArray,
+            watched: () -> Boolean,
+        ): Result<String?> {
             asked++
             return Result.success("the brain")
         }
@@ -88,14 +92,17 @@ class EarListenerTest {
             val brain = Brain(can = true)
             val broken = EitherListener(EarListener(FakeHearing { error("gone") }) { "en" }, brain)
             assertTrue(broken.worksUnseen())
-            assertTrue(broken.transcribeUnseen(wav).isFailure)
+            assertTrue(broken.transcribe(wav) { false }.isFailure)
             assertEquals(0, brain.asked)
             var during = true
             val watched =
                 object : Listener by brain {
                     lateinit var either: EitherListener
 
-                    override suspend fun transcribe(wav: ByteArray): Result<String?> {
+                    override suspend fun transcribe(
+            wav: ByteArray,
+            watched: () -> Boolean,
+        ): Result<String?> {
                         during = either.worksUnseen()
                         return brain.transcribe(wav)
                     }
@@ -104,7 +111,17 @@ class EarListenerTest {
             watched.either.transcribe(wav)
             assertFalse(during, "leaving now must stop it")
             assertTrue(watched.either.worksUnseen())
-            assertFalse(EitherListener(EarListener(FakeHearing { "" }) { null }, brain).worksUnseen())
+            // They leave while the ears are at it, and then the ears fail: no brain.
+            var here = true
+            val asked = brain.asked
+            assertTrue(EitherListener(EarListener(FakeHearing { here = false; error("gone") }) { "en" }, brain).transcribe(wav) { here }.isFailure)
+            assertEquals(asked, brain.asked)
+            // The ears arrive while a brain has the window: it is still a brain's.
+            var language: String? = null
+            during = true
+            watched.either = EitherListener(EarListener(FakeHearing { "" }) { language.also { language = "en" } }, watched)
+            watched.either.transcribe(wav)
+            assertFalse(during)
         }
 
     @Test
