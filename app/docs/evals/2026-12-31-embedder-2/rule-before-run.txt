@@ -1,0 +1,19 @@
+Written 2026-12-31, before EmbeddingGemma 2 was run on any of these sets.
+
+Challenger: litert-community/embeddinggemma-2-text-270m-litert-lm @ 9be6e8b9, embeddinggemma-2-text-270m.litertlm
+(164.6 MB, int4), on LiteRT-LM's EmbeddingEngine, CPU, 768 numbers a vector, the same two prompts.
+Holder: embeddinggemma-300m-q8_0 on llama.cpp (333.6 MB), whose scores are in ../2026-12-11-passage-floor and
+../2026-12-16-memory-asks.
+
+Its floor: as before. The midpoint between the highest "unrelated" score and the lowest right-note score on the TUNING
+set, rounded to two places. If the two overlap there is no floor, and the challenger loses.
+The blind set is then run once and the floor is not moved.
+
+It takes the holder's place only if ALL of these hold:
+  1. tuning: the right note is among the nearest three at least as often as the holder's.
+  2. blind, at its own floor: on questions kept, and among the nearest three, at least 28 of 30 (holder 30 of 30).
+  3. blind, at its own floor: "unrelated" leaked at most 1 of 7, the bar the holder missed (2 of 7).
+  4. a passage of about 100 words is embedded on the CPU in under half a second.
+A smaller download, and one family of embedder with the Mac, are why it is worth trying. They do not win it a miss.
+
+Reported, and deciding nothing: the memory set (holder: nearest 19 of 25, no gap for a floor), and same-subject leaks.
