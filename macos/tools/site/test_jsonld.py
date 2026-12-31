@@ -11,6 +11,8 @@ iPhone & iPad app is live on the same record. Confidence 0.9.
 Review: claude-fable-5.2, 2026-12-31 — every author and publisher is the studio's one node, by the @id
 round-tower.ie declares, and the publisher's legalName is spelled in full (Kev's 2026-12-30 ruling on the
 name; it replaces the "Ltd" spelling this test pinned). The visible footers are not this test's. Confidence 0.85.
+Review: same day — nothing under site/ may spell the company's former name, comments included: three pages
+served it inside their review notes. Confidence 0.9.
 """
 import json
 import pathlib
@@ -163,6 +165,21 @@ def test_the_legal_pages_say_what_they_are_in_the_title():
         title = re.search(r"<title>(.*?)</title>", text, re.DOTALL).group(1)
         assert needle in title, f"{slug}: <title> is {title!r}"
         assert "Round Tower Software Ltd" in text, slug
+
+
+# Everything under site/ is published, and an HTML comment reaches the browser like any other byte: a
+# crawler that reads the old name there repeats it (#574). tools/ci/check_company_name.py lets a comment
+# keep the name as dated provenance, which is right for the repo; under site/ a comment is served, so
+# this is stricter there. Same pattern as that guard, so a name split across a line break is caught.
+FORMER_NAME = re.compile(r"software\s+studios", re.IGNORECASE)
+TEXT = {".html", ".txt", ".md", ".js", ".css", ".json", ".xml", ".svg", ".webmanifest"}
+
+
+def test_no_served_file_spells_the_former_company_name():
+    served = [file for file in sorted(SITE.rglob("*")) if file.is_file() and (file.suffix in TEXT or file.parent.name == ".well-known")]
+    assert len(served) >= 30, "the scan stopped finding the site's files"
+    for file in served:
+        assert not FORMER_NAME.search(file.read_text(encoding="utf-8")), f"{file.relative_to(SITE)} names the old company"
 
 
 # The policy says every page serves its own fonts, scripts and models, with one named exception:
