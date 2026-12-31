@@ -214,6 +214,32 @@ struct HashingKeywordLaneTests {
         #expect(try Self.search(query, in: store).isEmpty, "\(query)")
     }
 
+    @Test(
+        "with no dictionary forms (the Simulator), a plural and its singular still meet",
+        arguments: [
+            ("can i get a dog?", "Dogs need the landlord's written consent."),
+            ("what about the dormer", "Dormers were turned down."),
+            ("where are the dormers", "A dormer sits at the rear."),
+            ("what about policies", "The policy runs for a year."),
+            ("where are the boxes", "One box is in the hall."),
+        ]
+    )
+    func pluralsWithoutLemmas(query: String, text: String) async throws {
+        let store = try await Self.store([("Notice", text)])
+        let hit = try HashingKeywordLane.$lemmasOff.withValue(true) { try Self.admit(query, in: store) }
+        #expect(hit?.itemTitle == "Notice", "\(query)")
+    }
+
+    @Test(
+        "with no dictionary forms, a longer word still does not match a shorter one",
+        arguments: [("car", "The card and the carpet were careful choices."), ("notes", "We do not.")]
+    )
+    func pluralsWithoutLemmasStayNarrow(query: String, text: String) async throws {
+        let store = try await Self.store([("Notice", text)])
+        let hits = try HashingKeywordLane.$lemmasOff.withValue(true) { try Self.search(query, in: store) }
+        #expect(hits.isEmpty, "\(query)")
+    }
+
     @Test("a word in the title counts toward the passage")
     func titleWordsCount() async throws {
         let store = try await Self.store([("Dishwasher manual", "Turn the filter a quarter turn and rinse it weekly.")])

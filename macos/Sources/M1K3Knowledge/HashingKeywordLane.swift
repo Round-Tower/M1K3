@@ -135,15 +135,43 @@ public enum HashingKeywordLane {
         let language = language(of: query)
         let skip = stopwords.union(otherStopwords[language] ?? [])
         let lemmas = lemmas(of: query, language: language)
+        // Where the system knows no dictionary forms, a plural and its singular are spelled out.
+        let spellPlurals = !hasLemmas(language)
         var seen = Set<String>()
         var terms: [Term] = []
         for word in words(query) where word.count > 1 && !skip.contains(word) {
             let lemma = lemmas[word] ?? word
             guard !skip.contains(lemma), seen.insert(lemma).inserted else { continue }
-            terms.append(Term(word: word, forms: [word, lemma]))
+            terms.append(Term(word: word, forms: spellPlurals ? numberForms(of: word) : [word, lemma]))
             if terms.count == maxTerms { break }
         }
         return terms
+    }
+
+    static func hasLemmas(_ language: String) -> Bool {
+        guard !lemmasOff else { return false }
+        #if canImport(NaturalLanguage)
+            return NLTagger.availableTagSchemes(for: .word, language: NLLanguage(language)).contains(.lemma)
+        #else
+            return false
+        #endif
+    }
+
+    /// A word with its likely plural and singular, by the plain "s" rules of English and the Romance languages.
+    /// Only a stand-in for lemmas: an odd extra form matches nothing.
+    static func numberForms(of word: String) -> Set<String> {
+        var forms: Set<String> = [word, word + "s"]
+        let sibilant = ["ches", "shes", "xes", "sses"].contains { word.hasSuffix($0) }
+        if word.hasSuffix("ies"), word.count > 4 {
+            forms.insert(word.dropLast(3) + "y")
+        } else if sibilant {
+            forms.insert(String(word.dropLast(2)))
+        } else if word.hasSuffix("s"), !word.hasSuffix("ss"), word.count > 3 {
+            forms.insert(String(word.dropLast()))
+        }
+        if word.hasSuffix("y"), word.count > 3 { forms.insert(word.dropLast() + "ies") }
+        if ["ch", "sh", "x", "ss"].contains(where: { word.hasSuffix($0) }) { forms.insert(word + "es") }
+        return forms
     }
 
     /// Lowercased, accents off (as FTS5 indexes them), split on anything that isn't a letter or digit.
@@ -203,9 +231,13 @@ public enum HashingKeywordLane {
         return "en"
     }
 
+    /// Tests stand in for a system with no dictionary forms (the iOS 27.2 Simulator has none).
+    @TaskLocal static var lemmasOff = false
+
     /// Each word of `text` to its dictionary form, where the system knows one ("dormers" → "dormer").
     static func lemmas(of text: String, language: String) -> [String: String] {
         var found: [String: String] = [:]
+        guard !lemmasOff else { return found }
         #if canImport(NaturalLanguage)
             let tagger = NLTagger(tagSchemes: [.lemma])
             tagger.string = text
