@@ -49,6 +49,10 @@ cd ../tools/eval/android && ./run.py --device <serial> --models qwen35_0b8 \
 # On the dev emulator: ./emu.py eval <name> <models> standing   (and ./emu.py canary)
 ```
 
+**A fresh worktree does not build until it has two things the checkout leaves out:** `git submodule update --init app/composeApp/src/androidMain/cpp/llama.cpp` (no `--depth`, no `--reference`: the main copy is shallow and is refused) and a copy of `app/local.properties`. The unit tests run without the first.
+
+**A phone's country is never its locale.** Kev's Pixel is English (United States) in Ireland: ask the network, then the SIM, then the setting (`CareCountry`).
+
 ## Test Performance
 
 **gradle.properties is optimized for fast test execution:**
