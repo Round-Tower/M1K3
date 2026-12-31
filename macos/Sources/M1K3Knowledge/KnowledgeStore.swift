@@ -787,8 +787,12 @@ public extension KnowledgeStore {
         let rawKinds = kinds.map(\.rawValue).sorted()
         let inKinds = "i.kind IN (\(SQLiteVectorSearch.holes(rawKinds.count)))"
         // Forms are letters and digits only (`HashingKeywordLane.words`), so quoting makes each a literal.
-        let patterns = terms.map { term in
-            term.forms.sorted().map { $0.count >= 4 ? "\"\($0)\"*" : "\"\($0)\"" }.joined(separator: " OR ")
+        // A short word is not matched as a prefix ("car" is not "carpet"), so its plural is named: "dog", "dogs".
+        let forms = terms.map { term in
+            term.forms.union(term.forms.filter { $0.count < 4 }.map { $0 + "s" })
+        }
+        let patterns = forms.map { each in
+            each.sorted().map { $0.count >= 4 ? "\"\($0)\"*" : "\"\($0)\"" }.joined(separator: " OR ")
         }
         return try dbQueue.read { db in
             let count = try Int.fetchOne(
@@ -803,7 +807,7 @@ public extension KnowledgeStore {
             }
             var titled: [String] = []
             let frequencies = try terms.indices.map { index -> Int in
-                let ids = titles.filter { !$0.words.isDisjoint(with: terms[index].forms) }.map(\.id)
+                let ids = titles.filter { !$0.words.isDisjoint(with: forms[index]) }.map(\.id)
                 titled += ids
                 let byTitle = ids.isEmpty ? "" : " OR c.item_id IN (\(SQLiteVectorSearch.holes(ids.count)))"
                 return try Int.fetchOne(db, sql: """

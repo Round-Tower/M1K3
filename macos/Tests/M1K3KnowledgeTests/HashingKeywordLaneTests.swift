@@ -187,6 +187,33 @@ struct HashingKeywordLaneTests {
         #expect(try Self.admit(query, in: store)?.itemTitle == Self.lairTitle)
     }
 
+    @Test(
+        "a word of three letters finds its plural",
+        arguments: [
+            ("can i get a dog?", "Dogs need the landlord's written consent."),
+            ("where can i leave the car", "Cars are parked behind the building."),
+            ("is there a job going", "Jobs are pinned to the board by the door."),
+            ("what about the gym", "Both gyms are shut."),
+        ]
+    )
+    func shortWordsFindTheirPlural(query: String, text: String) async throws {
+        let store = try await Self.store([("Notice", text)])
+        #expect(try Self.admit(query, in: store)?.itemTitle == "Notice", "\(query)")
+    }
+
+    @Test(
+        "a short word does not match a longer word that only starts the same way",
+        arguments: [
+            ("car", "The card and the carpet were careful choices."), ("dog", "Church dogma was debated."),
+            ("job", "The jobless figures were published."), ("gym", "A gymnastics display is planned."),
+            ("cat", "Each category is listed in the catalogue."),
+        ]
+    )
+    func shortWordsMatchNothingLonger(query: String, text: String) async throws {
+        let store = try await Self.store([("Notice", text)])
+        #expect(try Self.search(query, in: store).isEmpty, "\(query)")
+    }
+
     @Test("a word in the title counts toward the passage")
     func titleWordsCount() async throws {
         let store = try await Self.store([("Dishwasher manual", "Turn the filter a quarter turn and rinse it weekly.")])
