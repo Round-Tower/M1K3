@@ -28,6 +28,7 @@ import app.m1k3.ai.domain.recorder.Transcripts
  * Confidence: 0.6. Tested against a fake brain; never asked of a real one from here.
  * Review: Kev + claude-opus-5-6, 2026-12-31 — told whether the person is watching, which it does not need: it is only asked
  * when they are (EitherListener). Confidence unchanged.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — a brain says when nothing was said, so its pieces have no times.
  */
 class BrainListener(
     private val brain: LiveBrain,
@@ -37,16 +38,16 @@ class BrainListener(
     override suspend fun transcribe(
         wav: ByteArray,
         watched: () -> Boolean,
-    ): Result<String?> {
+    ): Result<Piece?> {
         val engine = brain.engine
         val ear = engine as? MediaCapable ?: return Result.failure(IllegalStateException("this brain cannot listen"))
         val said = ear.describeMedia(wav, Transcripts.PROMPT, Transcripts.MAX_TOKENS)
         if (brain.engine !== engine) return Result.success(null)
         return when (said.exceptionOrNull()) {
-            null -> said.map { it.text }
+            null -> said.map { Piece(it.text) }
             is LookStopped -> Result.success(null)
-            is NothingSaid -> Result.success("")
-            else -> said.map { it.text }
+            is NothingSaid -> Result.success(Piece(""))
+            else -> said.map { Piece(it.text) }
         }
     }
 }

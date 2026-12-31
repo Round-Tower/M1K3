@@ -20,6 +20,7 @@ import kotlin.test.assertTrue
  * WAV whose header said it held nothing, and all the windows written down were lost if the
  * writing was interrupted.
  * Confidence: 0.8: real files in a temporary folder.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — the words' times.
  */
 class FileRecordingShelfTest {
     private lateinit var dir: File
@@ -167,5 +168,17 @@ class FileRecordingShelfTest {
         shelf.delete(1_000)
 
         assertTrue(dir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `when each word was said is kept beside the recording and goes with it`() {
+        assertEquals(emptyList(), shelf.times(1_000))
+        shelf.keepTimes(1_000, listOf(0, 480, -1, 1_250))
+        assertEquals(listOf(0, 480, -1, 1_250), shelf.times(1_000))
+        shelf.keepTimes(1_000, listOf(5))
+        assertEquals(listOf(5), shelf.times(1_000), "the new list, not both")
+        assertTrue(shelf.recordings().isEmpty(), "it is not a recording")
+        shelf.delete(1_000)
+        assertEquals(emptyList(), shelf.times(1_000))
     }
 }

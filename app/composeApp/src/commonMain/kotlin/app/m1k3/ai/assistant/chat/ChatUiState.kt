@@ -2,6 +2,7 @@ package app.m1k3.ai.assistant.chat
 
 // Import domain types
 import app.m1k3.ai.domain.care.CrisisReply
+import app.m1k3.ai.domain.recorder.Moment
 import app.m1k3.ai.domain.ai.BigEngineChoice
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.chat.ChatError
@@ -305,6 +306,8 @@ data class ChatMessage(
     val readFromText: Boolean = false,
     /** The one next message offered under this answer as a chip ([app.m1k3.ai.domain.chat.FollowUp]); null: none. In memory only. */
     val followUp: String? = null,
+    /** The sentence of one of the person's recordings this answer came from ([Moment]): "Hear it" under it. In memory only. */
+    val moment: Moment? = null,
     /** Thinking content from <think>...</think> block. Shown in collapsible ThinkingPill. */
     val thinkingContent: String? = null,
     /** How long the model spent thinking in milliseconds. Shown as "Thought for Xs". */

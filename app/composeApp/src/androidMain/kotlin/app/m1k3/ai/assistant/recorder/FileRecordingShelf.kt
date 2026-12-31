@@ -21,6 +21,7 @@ import java.io.RandomAccessFile
  * everything pushed into memory". No table: the files are the list (the design's challenge found
  * nothing against that, and it needs no migration).
  * Confidence: 0.75: tested on real files; not on a phone's storage.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — a third small file, `.times`: when each word was said.
  */
 class FileRecordingShelf(
     private val dir: File,
@@ -120,7 +121,28 @@ class FileRecordingShelf(
         piecesFile(startedAt).delete()
     }
 
+    private fun timesFile(startedAt: Long) = File(dir, "$startedAt.times")
+
+    override fun times(startedAt: Long): List<Int> =
+        try {
+            timesFile(startedAt).takeIf { it.isFile }?.readText()?.split(' ')?.mapNotNull { it.trim().toIntOrNull() }.orEmpty()
+        } catch (_: java.io.IOException) {
+            emptyList()
+        }
+
+    override fun keepTimes(
+        startedAt: Long,
+        times: List<Int>,
+    ) {
+        dir.mkdirs()
+        // Whole or not at all: half a list would put every later word in the wrong place.
+        val fresh = File(dir, "$startedAt.times.part")
+        fresh.writeText(times.joinToString(" "))
+        fresh.renameTo(timesFile(startedAt))
+    }
+
     override fun delete(startedAt: Long) {
+        timesFile(startedAt).delete()
         file(startedAt).delete()
         unfinished(startedAt).delete()
         columnsFile(startedAt).delete()

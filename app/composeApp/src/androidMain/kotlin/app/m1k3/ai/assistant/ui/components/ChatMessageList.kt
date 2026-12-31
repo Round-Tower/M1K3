@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SuggestionChip
@@ -33,6 +34,7 @@ import app.m1k3.ai.assistant.design.components.TypingIndicatorBubble
 import app.m1k3.ai.assistant.design.preview.PreviewFixtures
 import app.m1k3.ai.assistant.design.theme.MaTheme
 import app.m1k3.ai.assistant.ui.ChatBubble
+import app.m1k3.ai.domain.recorder.RecorderCopy
 import app.m1k3.ai.domain.tools.services.ToolFilter
 import app.m1k3.ai.domain.tools.web.WebGrounding
 import org.jetbrains.compose.ui.tooling.preview.Preview
@@ -65,6 +67,8 @@ fun ChatMessageList(
     onReadPage: ((String) -> Unit)? = null,
     /** Sends a follow-up chip's words as the next message ([app.m1k3.ai.domain.chat.FollowUp]); null shows none. */
     onFollowUp: ((String) -> Unit)? = null,
+    /** Opens the recorder at the sentence an answer came from, and plays it; null shows no "Hear it". */
+    onHear: ((app.m1k3.ai.domain.recorder.Moment) -> Unit)? = null,
     /** Said beside the dots while the first word is awaited, for a wait that is long on purpose; null says nothing. */
     waitingLabel: String? = null,
     modifier: Modifier = Modifier,
@@ -88,7 +92,8 @@ fun ChatMessageList(
                     answer = answer.text,
                     answerUsedWeb = answer.toolResults.any { it.toolId == "web_search" },
                     webOn = canSearch,
-                    worldQuestion = answer.toolResults.isEmpty() && lastQuestion?.let(worldReader::asksAboutTheWorld) == true,
+                    // Nor when it read the person's own documents: the answer was theirs, not the world's (2026-12-31).
+                    worldQuestion = answer.toolResults.isEmpty() && answer.ragSources == null && lastQuestion?.let(worldReader::asksAboutTheWorld) == true,
                     withheld = answer.searchWithheld,
                     readFromText = answer.readFromText,
                 )
@@ -149,6 +154,19 @@ fun ChatMessageList(
                     onSpeak = onSpeak,
                     isStreaming = isLastAiMessage && streamingState != null,
                     isThinking = isLastAiMessage && (streamingState?.isThinking == true),
+                )
+            }
+        }
+
+        // Beside whatever else is offered, not instead of it: it is how the answer is checked.
+        val moment = lastAnswer?.moment
+        if (moment != null && onHear != null) {
+            item(key = "hear-it") {
+                SuggestionChip(
+                    onClick = { onHear(moment) },
+                    label = { Text(RecorderCopy.hearIt(moment)) },
+                    icon = { Icon(Icons.Default.PlayArrow, contentDescription = null) },
+                    modifier = Modifier.padding(horizontal = 16.dp).testTag("hear_it").semantics { contentDescription = RecorderCopy.hearItSays(moment) },
                 )
             }
         }

@@ -35,6 +35,7 @@ import kotlin.test.assertTrue
  * Review: Kev + claude-opus-5-6, 2026-12-31 — M1K3's ears write out of sight (ADR 0016), and the card that watches the
  * recorder never sees a moment that reads as finished before it is. Confidence unchanged.
  * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — coming back before a failure, and a piece thrown away unseen.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — the words' times.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecorderTest {
@@ -101,6 +102,17 @@ class RecorderTest {
             pieces.remove(startedAt)
         }
 
+        val times = mutableMapOf<Long, List<Int>>()
+
+        override fun times(startedAt: Long) = times[startedAt].orEmpty()
+
+        override fun keepTimes(
+            startedAt: Long,
+            times: List<Int>,
+        ) {
+            this.times[startedAt] = times
+        }
+
         override fun delete(startedAt: Long) {
             events += "sound gone"
             sound.remove(startedAt)
@@ -137,6 +149,7 @@ class RecorderTest {
 
     private class FakeListener : Listener {
         var canListen = true
+        var starts: ((String) -> List<Int>)? = null
         var unseen = false
         val unseenAsks = mutableListOf<Int>()
         val heard = mutableListOf<Int>()
@@ -155,11 +168,12 @@ class RecorderTest {
         override suspend fun transcribe(
             wav: ByteArray,
             watched: () -> Boolean,
-        ): Result<String?> {
+        ): Result<Piece?> {
             if (!watched()) unseenAsks += heard.size + 1
             heard += (wav.size - Wav.HEADER_BYTES) / 2
             if (heard.size >= holdFrom) hold?.await()
-            return answers.removeFirstOrNull() ?: Result.success("words ${heard.size}.")
+            val said = answers.removeFirstOrNull() ?: Result.success("words ${heard.size}.")
+            return said.map { text -> text?.let { Piece(it, starts?.invoke(it)) } }
         }
     }
 
@@ -745,6 +759,33 @@ class RecorderTest {
         recorder.arrived()
         scope.advanceUntilIdle()
         assertEquals("$title. first. words 3.", library.filed.getValue(1_000).content)
+    }
+
+    @Test
+    fun `when each word was said is kept from the recording's start, and outlives the pieces`() {
+        listener.starts = { text -> text.split(" ").indices.map { it * 100 } }
+        kept(seconds = 50)
+        val recorder = recorder()
+        recorder.transcribe(1_000)
+        scope.advanceUntilIdle()
+        val times = shelf.times.getValue(1_000)
+        assertEquals(4, times.size, "two windows of two words")
+        assertEquals(listOf(0, 100), times.take(2))
+        assertTrue(times[2] in 27_000..30_000 && times[3] == times[2] + 100, "the second window's are moved along: $times")
+        assertTrue(shelf.pieces(1_000).isEmpty())
+    }
+
+    @Test
+    fun `words with no times, or the wrong number of them, are kept as not known, and later ones keep their place`() {
+        var asked = 0
+        listener.starts = { text -> if (asked++ == 0) listOf(7) else text.split(" ").indices.map { it * 100 } }
+        shelf.pieces[1_000] = mutableListOf()
+        kept(seconds = 50)
+        val recorder = recorder()
+        recorder.transcribe(1_000)
+        scope.advanceUntilIdle()
+        assertEquals(listOf(-1, -1), shelf.times.getValue(1_000).take(2))
+        assertTrue(shelf.times.getValue(1_000)[2] > 27_000)
     }
 
     @Test

@@ -53,8 +53,10 @@ import app.m1k3.ai.assistant.ear.EarListener
 import app.m1k3.ai.assistant.ear.EarStore
 import app.m1k3.ai.assistant.ear.EitherListener
 import app.m1k3.ai.assistant.recorder.BrainListener
+import app.m1k3.ai.assistant.recorder.MomentFinder
 import app.m1k3.ai.assistant.ui.phoneLanguages
 import app.m1k3.ai.domain.ear.EarCopy
+import app.m1k3.ai.domain.passages.services.TranscriptChunker
 import app.m1k3.ai.domain.ear.EarPack
 import app.m1k3.ai.domain.recorder.RecorderCopy
 import app.m1k3.ai.assistant.recorder.FileRecordingShelf
@@ -258,6 +260,9 @@ actual val platformModule =
                 },
                 onHere = {
                     get<EmbeddingEngineManager>().initialize().getOrThrow()
+                    // Before the vectors are given: a transcript cut again has none yet.
+                    val recut = runCatching { get<LibraryTranscripts>().recut() }.getOrDefault(0)
+                    if (recut > 0) Logger.withTag("NotesSearch").i { "Cut $recut transcripts by the sentence" }
                     val given =
                         (get<PassageRepository>() as? SqlDelightPassageRepository)
                             ?.embedMissing() ?: 0
@@ -426,6 +431,23 @@ actual val platformModule =
                 java.io.File(get<Context>().noBackupFilesDir, RecordingFiles.FOLDER),
             )
         }
+        // Its own importer: by the sentence, and every word kept (TranscriptChunker).
+        single {
+            LibraryTranscripts(
+                passages = get(),
+                import =
+                    ImportTextUseCase(
+                        chunker = TranscriptChunker(),
+                        repository = get(),
+                        idProvider = {
+                            java.util.UUID
+                                .randomUUID()
+                                .toString()
+                        },
+                        clock = { System.currentTimeMillis() },
+                    ),
+            )
+        }
         // One for the app: it outlives a turn of the phone. It holds the LiveBrain, never an engine.
         single {
             val shelf = get<FileRecordingShelf>()
@@ -435,25 +457,7 @@ actual val platformModule =
             Recorder(
                 microphone = MicCapture(get<Context>(), shelf),
                 shelf = shelf,
-                library =
-                    LibraryTranscripts(
-                        passages = get(),
-                        // Its own importer: the library's usual one drops a passage under twenty tokens
-                        // when a longer one exists, which lost the last words of a long transcript.
-                        import =
-                            ImportTextUseCase(
-                                chunker =
-                                    app.m1k3.ai.domain.passages.services
-                                        .PassageChunker(minChunkTokens = 1),
-                                repository = get(),
-                                idProvider = {
-                                    java.util.UUID
-                                        .randomUUID()
-                                        .toString()
-                                },
-                                clock = { System.currentTimeMillis() },
-                            ),
-                    ),
+                library = get<LibraryTranscripts>(),
                 // M1K3's ears where they are on the phone, whichever brain is in; else a brain that can listen.
                 listener = EitherListener(EarListener(get<Ear>(), get<EarStore>().let { store -> { if (store.isInstalled) EarPack.languageFor(phoneLanguages(get<Context>())) else null } }), BrainListener(get<LiveBrain>()), neither = { if (EarPack.languageFor(phoneLanguages(get<Context>())) == null) RecorderCopy.NEEDS_LISTENER else RecorderCopy.NEEDS_EARS }),
                 whenText = { moment ->
@@ -800,6 +804,11 @@ actual val platformModule =
                     },
                 // Follow-ups move an eval run's timings (a cancel between fixtures), so a run has none.
                 offerFollowUps = { !EvalAudition.running },
+                // "Hear it": an eval run is handed none of the person's recordings.
+                findMoment =
+                    EvalAudition.personal {
+                        MomentFinder(get<PassageRepository>(), get<FileRecordingShelf>()) { get<RetrievePassagesUseCase>().execute(it) }::find
+                    },
                 // The whole of a document the person chose to ask about, in its own order. Same
                 // rule as the titles: an eval run is handed none of the person's library, only the document
                 // its fixture carries (EvalDocuments). Review: Kev + claude-opus-5.5, 2026-12-17 — the read eval.

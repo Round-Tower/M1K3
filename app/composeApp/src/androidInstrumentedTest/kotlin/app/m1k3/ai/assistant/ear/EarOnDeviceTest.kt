@@ -26,6 +26,7 @@ import java.nio.ByteOrder
  * said.txt, what is said in it.
  *
  * Signed: Kev + claude-opus-5-6, 2026-12-31. Prior: none (new file). Confidence 0.8: no microphone is in it.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — every word's time is checked.
  */
 @RunWith(AndroidJUnit4::class)
 class EarOnDeviceTest {
@@ -62,8 +63,12 @@ class EarOnDeviceTest {
             val opened = System.nanoTime()
             val again = ear.whole(said, "en")
             val ms = (System.nanoTime() - opened) / 1_000_000
-            Log.i("EarOnDevice", "whole: ${said.size / 16} ms of sound, opening and hearing ${(opened - began) / 1_000_000} ms, again $ms ms: $first")
-            assertHeard(first)
+            Log.i("EarOnDevice", "whole: ${said.size / 16} ms of sound, opening and hearing ${(opened - began) / 1_000_000} ms, again $ms ms: ${first.text} ${first.starts}")
+            assertHeard(first.text)
+            // Every word has its moment, in order, inside the sound.
+            assertEquals(first.text.split(" ").size, first.starts.size)
+            assertEquals(first.starts.sorted(), first.starts)
+            assertTrue("${first.starts}", first.starts.all { it in 0..said.size / 16 })
             assertEquals(first, again)
         }
 

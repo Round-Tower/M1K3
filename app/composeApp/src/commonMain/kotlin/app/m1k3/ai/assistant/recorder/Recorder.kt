@@ -4,6 +4,7 @@ import app.m1k3.ai.domain.ai.Loudness
 import app.m1k3.ai.domain.ai.Wav
 import app.m1k3.ai.domain.recorder.RecorderCopy
 import app.m1k3.ai.domain.recorder.RecordingFiles
+import app.m1k3.ai.domain.recorder.RecordingMoments
 import app.m1k3.ai.domain.recorder.RecordingSegments
 import app.m1k3.ai.domain.recorder.Transcripts
 import app.m1k3.ai.domain.recorder.Waveform
@@ -80,6 +81,19 @@ interface RecordingShelf {
         piece: String,
     )
 
+    /**
+     * When each word of the pieces so far began, in milliseconds from the recording's start
+     * ([app.m1k3.ai.domain.recorder.RecordingMoments.UNKNOWN] where not known); empty when none are kept. They outlive
+     * [dropPieces]: they are how a sentence is found in the sound later.
+     */
+    fun times(startedAt: Long): List<Int>
+
+    /** Puts [times] in the place of what was kept. */
+    fun keepTimes(
+        startedAt: Long,
+        times: List<Int>,
+    )
+
     fun dropPieces(startedAt: Long)
 
     fun delete(startedAt: Long)
@@ -107,6 +121,12 @@ interface TranscriptLibrary {
     suspend fun remove(startedAt: Long)
 }
 
+/** What one window of a recording says. [starts] has a time for each of its words, in milliseconds from the window's start; null when whoever listened has none. */
+data class Piece(
+    val text: String,
+    val starts: List<Int>? = null,
+)
+
 /** The brain's ear. */
 interface Listener {
     /** Whether the app's brain, as it is now, can listen at all. */
@@ -129,7 +149,7 @@ interface Listener {
         wav: ByteArray,
         /** Whether the person is at the recorder, asked at the moment it matters: they can leave during the work. */
         watched: () -> Boolean = { true },
-    ): Result<String?>
+    ): Result<Piece?>
 }
 
 data class RecordingRow(
@@ -215,6 +235,8 @@ data class RecorderUiState(
  * 0.7: tested against fakes; the screen-off half is Android's (RecorderService).
  * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — the listener is told whether the person is watching at the moment
  * it matters; an ask that fails after they came back is asked again; a piece thrown away unseen is owed. Confidence 0.75.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — when each word was said is kept beside the recording
+ * ([RecordingShelf.times]), so an answer can be taken back to the sound. Confidence 0.75.
  */
 class Recorder(
     private val microphone: Microphone,
@@ -398,10 +420,12 @@ class Recorder(
         val spans = RecordingSegments.cut(samples, RecordingFiles.SAMPLE_RATE)
         // Only as many as there are windows: a shelf that somehow holds more is not believed past them.
         val pieces = onShelf { shelf.pieces(startedAt) }.take(spans.size).toMutableList()
+        val times = onShelf { shelf.times(startedAt) }.toMutableList().also { squareTimes(it, pieces) }
         _state.update { it.copy(done = pieces.size, of = spans.size) }
         for (index in pieces.size until spans.size) {
             if (!mayWrite()) return waitForThem(startedAt)
             val window = samples.copyOfRange(spans[index].from, spans[index].until)
+            var starts: List<Int>? = null
             val piece =
                 if (Loudness.tooQuiet(window)) {
                     ""
@@ -410,8 +434,15 @@ class Recorder(
                     _state.update { it.copy(keepOpen = !listener.worksUnseen()) }
                     val heard = hear(wav)
                     if (heard.isFailure) return if (present) say(RecorderCopy.FAILED) else waitForThem(startedAt)
-                    Transcripts.clean(heard.getOrNull() ?: return if (present) say(RecorderCopy.STOPPED) else waitForThem(startedAt))
+                    val said = heard.getOrNull() ?: return if (present) say(RecorderCopy.STOPPED) else waitForThem(startedAt)
+                    starts = said.starts
+                    Transcripts.clean(said.text)
                 }
+            // The times first: a piece with none is squared up when it is read again, one with too many could not be.
+            val count = RecordingMoments.words(piece).size
+            val from = (spans[index].from * 1_000L / RecordingFiles.SAMPLE_RATE).toInt()
+            times += starts?.takeIf { it.size == count }?.map { if (it == RecordingMoments.UNKNOWN) it else it + from } ?: List(count) { RecordingMoments.UNKNOWN }
+            onShelf { shelf.keepTimes(startedAt, times) }
             onShelf { shelf.keepPiece(startedAt, piece) }
             pieces += piece
             _state.update { it.copy(done = pieces.size) }
@@ -428,11 +459,21 @@ class Recorder(
         refresh()
     }
 
+    /** One time a word: a go that was cut off between keeping the times and the piece left more of one than the other. */
+    private fun squareTimes(
+        times: MutableList<Int>,
+        pieces: List<String>,
+    ) {
+        val words = pieces.sumOf { RecordingMoments.words(it).size }
+        while (times.size > words) times.removeAt(times.lastIndex)
+        while (times.size < words) times += RecordingMoments.UNKNOWN
+    }
+
     /**
      * One window. An ask that failed while they were away had no brain to fall back on; if they are here again by the
      * time it fails, it is asked again as it would have been had they stayed.
      */
-    private suspend fun hear(wav: ByteArray): Result<String?> {
+    private suspend fun hear(wav: ByteArray): Result<Piece?> {
         while (true) {
             val here = present
             val leavings = departures

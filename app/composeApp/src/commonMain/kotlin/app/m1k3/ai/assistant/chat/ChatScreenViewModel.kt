@@ -67,6 +67,7 @@ import app.m1k3.ai.domain.tools.web.AskedBefore
 import app.m1k3.ai.domain.tools.web.PageAsk
 import app.m1k3.ai.domain.tools.web.PageFetcher
 import app.m1k3.ai.domain.read.DocumentAsk
+import app.m1k3.ai.domain.recorder.Moment
 import app.m1k3.ai.domain.read.ReadSource
 import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.domain.usecases.chat.LlmOutputProcessor
@@ -119,6 +120,8 @@ private val logger = Logger.withTag("ChatScreenViewModel")
  * running answer, and survives a brain switch, a return after time away and failing storage. Confidence 0.8, tested
  * against fakes; not run on a phone.
  * Review: Kev + claude-opus-5-6, 2026-12-31 (the PR's review): every event of a turn is checked against its being stopped.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 — an answer that read a recording is given its moment ([offerMoment]). Prior: Unknown (this
+ * note is unsigned). Confidence 0.8, tested.
  */
 class ChatScreenViewModel(
     private var aiEngine: BaseLlmEngine,
@@ -195,6 +198,8 @@ class ChatScreenViewModel(
     private val documentText: (suspend (String) -> String?)? = null,
     /** Whether answers are offered a follow-up ([FollowUp]): off for an eval run, whose timings it would move. */
     private val offerFollowUps: () -> Boolean = { true },
+    /** Where in the person's recordings an answer came from ([app.m1k3.ai.assistant.recorder.MomentFinder]); null: never looked for. */
+    private val findMoment: (suspend (question: String, answer: String) -> Moment?)? = null,
     /** The time now, in epoch milliseconds: what [TimeAway] reads. A test runs it ahead. */
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     /** The country whose number is given ([CrisisReply]): the app passes the phone's network first (CareCountry). */
@@ -711,6 +716,23 @@ class ChatScreenViewModel(
                     if (!same || now.generationState.isGenerating) now else now.copy(messages = now.messages.dropLast(1) + last!!.copy(followUp = said))
                 }
             }
+    }
+
+    /**
+     * "Hear it" under an answer that read a recording: the sentence is looked for once the answer is whole, and only the
+     * answer it was looked for is given it. Kev + claude-opus-5-6, 2026-12-31 (Kev: "asking recordings"). Prior: Unknown.
+     */
+    private fun offerMoment() {
+        val find = findMoment ?: return
+        val state = _uiState.value
+        val answer = state.messages.lastOrNull()?.takeIf { !it.isUser } ?: return
+        val question = state.messages.getOrNull(state.messages.lastIndex - 1)?.takeIf { it.isUser }?.text ?: return
+        viewModelScope.launch {
+            val moment = find(question, answer.text) ?: return@launch
+            _uiState.update { now ->
+                now.copy(messages = now.messages.map { if (!it.isUser && it.timestamp == answer.timestamp && it.text == answer.text) it.copy(moment = moment) else it })
+            }
+        }
     }
 
     /**
@@ -2461,6 +2483,7 @@ class ChatScreenViewModel(
         )
 
         offerFollowUp(plainTurn = response.plainTurn)
+        if (stats.ragSources != null) offerMoment()
 
         // A page the person asked for opens by itself when it is whole (ChatResponse.madePage), and only over the
         // chat it was asked in: a person who moved to another chat while it was written finds it there, unopened.

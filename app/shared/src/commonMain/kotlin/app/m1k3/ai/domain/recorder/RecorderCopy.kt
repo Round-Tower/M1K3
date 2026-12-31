@@ -19,6 +19,7 @@ package app.m1k3.ai.domain.recorder
  *
  * Review: Kev + claude-opus-5-6, 2026-12-31 — M1K3's ears (ADR 0016) or Big does the writing, so [ABOUT] no longer says
  * which, and [NEEDS_EARS] names the ears first where they know the phone's language: they are the smaller thing to get.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — [hearIt], for the chip under an answer.
  */
 object RecorderCopy {
     const val TITLE = "Recorder"
@@ -69,6 +70,11 @@ object RecorderCopy {
     const val NO_ROOM = "That recording could not be saved. The phone may be short of room."
     const val WRITING_FIRST = "M1K3 is writing that one down. Delete it when it has finished."
     const val NOT_DELETED = "That could not be deleted. Nothing was removed; try again."
+
+    /** Under an answer that came from a recording. The time is where it starts to play. */
+    fun hearIt(moment: Moment): String = "Hear it" + (moment.atMs?.let { " · ${RecordingFiles.clock(it)}" } ?: "")
+
+    fun hearItSays(moment: Moment): String = "Play ${moment.title}" + (moment.atMs?.let { " from ${RecordingFiles.clock(it)}" } ?: "")
 
     const val DELETE_TITLE = "Delete this recording?"
     const val DELETE_BODY = "The recording goes, and so does what M1K3 wrote down from it in your documents."

@@ -650,6 +650,10 @@ fun ChatScreen(
                             onSearchWeb = { text -> viewModel.updateInputText(text) },
                             webSearchOn = viewModel.isWebSearchOn(),
                             onReadPage = if (viewModel.canReadPages) { url -> viewModel.readSource(url) } else null,
+                            onHear = { moment ->
+                                app.m1k3.ai.assistant.ui.recorder.RecorderOpening.at = moment
+                                onNavigateToRecorder()
+                            },
                             onFollowUp = { words ->
                                 avatarVM?.processMessage(words, isUserMessage = true)
                                 viewModel.sendFollowUp(words)

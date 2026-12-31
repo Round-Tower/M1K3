@@ -2,6 +2,7 @@ package app.m1k3.ai.assistant.recorder
 
 import app.m1k3.ai.domain.passages.SourceKind
 import app.m1k3.ai.domain.passages.repositories.PassageRepository
+import app.m1k3.ai.domain.passages.services.TranscriptChunker
 import app.m1k3.ai.domain.passages.usecases.ImportTextUseCase
 import app.m1k3.ai.domain.recorder.RecordingFiles
 
@@ -26,6 +27,8 @@ import app.m1k3.ai.domain.recorder.RecordingFiles
  * one that drops nothing (the app builds it so), and [file] now reads back what it filed and
  * fails, taking the short copy out, if any word is missing. A removal that fails throws, so the
  * sound is not deleted over a transcript that stayed. Confidence 0.75.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — [recut], for transcripts filed before they were cut by the sentence.
+ * Confidence 0.8.
  */
 class LibraryTranscripts(
     private val passages: PassageRepository,
@@ -55,6 +58,24 @@ class LibraryTranscripts(
                 error("the library kept less than was filed")
             }
         }
+
+    /**
+     * Files again, cut as [import] cuts now, every transcript that was filed in coarser pieces: what was said in them is
+     * hard to find ([TranscriptChunker]). The new one is filed and read back before the old one goes, so a failure leaves
+     * what was there. How many were done.
+     */
+    suspend fun recut(): Int {
+        var done = 0
+        for (old in passages.getAllSources().filter { it.kind == SourceKind.TRANSCRIPT }) {
+            val startedAt = RecordingFiles.startedAtOf(old.uri) ?: continue
+            val content = read(old.id)
+            if (!TranscriptChunker.coarse(words(content).size, old.chunkCount)) continue
+            if (file(startedAt, old.title, content).isFailure) continue
+            passages.deleteSource(old.id)
+            done++
+        }
+        return done
+    }
 
     private fun words(text: String): List<String> = text.split(Regex("\\s+")).filter { it.isNotEmpty() }
 

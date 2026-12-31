@@ -4,6 +4,7 @@ import app.m1k3.ai.assistant.passages.SqlDelightPassageRepository
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
 import app.m1k3.ai.domain.passages.SourceKind
 import app.m1k3.ai.domain.passages.services.PassageChunker
+import app.m1k3.ai.domain.passages.services.TranscriptChunker
 import app.m1k3.ai.domain.passages.usecases.ImportTextUseCase
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -16,6 +17,7 @@ import kotlin.test.assertTrue
  * Context: what was said in a recording is filed in the documents library, under the recording's
  * own address, where M1K3's retrieval reads.
  * Confidence: 0.8: the real repository over an in-memory database; no embedder.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — an old transcript is cut again.
  */
 class LibraryTranscriptsTest {
     private val passages = SqlDelightPassageRepository(TestDatabaseFactory.createInMemoryDatabase())
@@ -108,5 +110,22 @@ class LibraryTranscriptsTest {
             ImportTextUseCase(PassageChunker(), passages, idProvider = { "note-1" }, clock = { clock++ })
                 .execute("A note", "Typed by hand.", SourceKind.TEXT, "recording:7000")
             assertTrue(library.all().isEmpty())
+        }
+
+    @Test
+    fun `a transcript filed in one long piece is cut by the sentence, once, and loses no word`() =
+        runTest {
+            val said = List(30) { "Sentence number $it is about something else." }.joinToString(" ")
+            library.file(5_000, title, "$title. $said")
+            library.file(6_000, "Voice note, 10 Dec, 08:00", "Voice note, 10 Dec, 08:00. Short.")
+            assertEquals(1, passages.getAllSources().single { it.uri == "recording:5000" }.chunkCount)
+            val now = LibraryTranscripts(passages, ImportTextUseCase(TranscriptChunker(), passages, idProvider = { "again-${++ids}" }, clock = { clock++ }))
+
+            assertEquals(1, now.recut())
+
+            assertEquals(2, passages.getAllSources().size, "never two of one recording")
+            assertTrue(passages.getAllSources().single { it.uri == "recording:5000" }.chunkCount > 3)
+            assertEquals(Filed(title, "$title. $said"), now.all().getValue(5_000))
+            assertEquals(0, now.recut(), "and not again")
         }
 }

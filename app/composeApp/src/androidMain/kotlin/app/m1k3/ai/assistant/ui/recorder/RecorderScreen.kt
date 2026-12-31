@@ -135,6 +135,7 @@ import org.koin.compose.koinInject
  * Record asks for notifications along with the microphone, and the stage says so when the card
  * cannot be shown. Confidence 0.5: walked on the emulator.
  * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — it says "you can leave" only while the card is up.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — it can be opened at a sentence ([RecorderOpening]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -265,6 +266,16 @@ fun RecorderScreen(
         } else {
             permission.launch(wanted.toTypedArray())
         }
+    }
+
+    // Opened from an answer ("Hear it"): that recording, from that sentence. Never over a recording or a writing-down.
+    LaunchedEffect(state.loaded) {
+        if (!state.loaded) return@LaunchedEffect
+        val moment = RecorderOpening.take()?.takeIf { wanted -> state.rows.any { it.startedAt == wanted.startedAt } } ?: return@LaunchedEffect
+        if (state.recording || state.transcribing != null) return@LaunchedEffect
+        stopPlaying()
+        picked = moment.startedAt
+        if (player.play(shelf.file(moment.startedAt), fromMs = moment.atMs ?: 0)) playing = moment.startedAt
     }
 
     // Read as a recording begins: whether its card can be shown, and so whether it survives leaving.
@@ -664,12 +675,16 @@ private fun Recorded(
 private class ClipPlayer {
     private var player: MediaPlayer? = null
 
-    fun play(file: java.io.File): Boolean {
+    fun play(
+        file: java.io.File,
+        fromMs: Long = 0,
+    ): Boolean {
         stop()
         val fresh = MediaPlayer()
         return try {
             fresh.setDataSource(file.absolutePath)
             fresh.prepare()
+            if (fromMs > 0) fresh.seekTo(fromMs, MediaPlayer.SEEK_CLOSEST)
             fresh.start()
             player = fresh
             true

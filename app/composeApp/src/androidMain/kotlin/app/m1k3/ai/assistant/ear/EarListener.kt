@@ -1,6 +1,7 @@
 package app.m1k3.ai.assistant.ear
 
 import app.m1k3.ai.assistant.recorder.Listener
+import app.m1k3.ai.assistant.recorder.Piece
 import app.m1k3.ai.domain.ai.Wav
 import kotlinx.coroutines.CancellationException
 
@@ -11,6 +12,7 @@ import kotlinx.coroutines.CancellationException
  * Review: Kev + claude-opus-5-6, 2026-12-31 (later) — the ears work out of sight ([worksUnseen]); a brain never takes over there.
  * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — a brain is not asked if the person left while the ears were
  * failing, and one that has a window is never trusted unseen, however it came to have it. Confidence 0.8.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — each word's time goes with it.
  */
 class EarListener(
     private val ear: Hearing,
@@ -24,11 +26,11 @@ class EarListener(
     override suspend fun transcribe(
         wav: ByteArray,
         watched: () -> Boolean,
-    ): Result<String?> {
+    ): Result<Piece?> {
         val heardIn = language() ?: return Result.failure(IllegalStateException("the ears are not on this phone"))
         val samples = Wav.samples(wav) ?: return Result.failure(IllegalArgumentException("not a recording"))
         return try {
-            Result.success(ear.whole(samples, heardIn))
+            ear.whole(samples, heardIn).let { Result.success(Piece(it.text, it.starts)) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -57,7 +59,7 @@ class EitherListener(
     override suspend fun transcribe(
         wav: ByteArray,
         watched: () -> Boolean,
-    ): Result<String?> {
+    ): Result<Piece?> {
         if (first.canListen()) {
             val heard = first.transcribe(wav, watched)
             if (heard.isSuccess || !second.canListen()) return heard
