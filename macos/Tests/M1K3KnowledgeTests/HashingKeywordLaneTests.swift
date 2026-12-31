@@ -17,6 +17,8 @@
 //  Review: Kev + claude-sonnet-5-6, 2026-12-31 — the lane now scores passages by the rare words they share
 //  with the question and replaces the hashing cosine for documents. The strict-AND and cosine-first pins
 //  went with it; every no-leak pin above is unchanged. Confidence 0.75.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 (2) — the review's cases (live-sounding document questions, word swaps, long messages,
+//  two-mark letters, possessives); the one-letter-slip pins went with the typo fix. Confidence 0.85.
 //
 
 import Foundation
@@ -179,10 +181,10 @@ struct HashingKeywordLaneTests {
     }
 
     @Test(
-        "another form of the word, or a one-letter slip, still finds the passage",
-        arguments: ["why was the dormer rejected", "keep the rooflin", "what about the rooftline"]
+        "another form of the word still finds the passage",
+        arguments: ["why was the dormer rejected"]
     )
-    func inflectionsAndSlips(query: String) async throws {
+    func inflections(query: String) async throws {
         let store = try await Self.store([(Self.lairTitle, Self.lairText), (Self.loafTitle, Self.loafText)])
         #expect(try Self.admit(query, in: store)?.itemTitle == Self.lairTitle)
     }
@@ -238,6 +240,55 @@ struct HashingKeywordLaneTests {
         let store = try await Self.store([("Notice", text)])
         let hits = try HashingKeywordLane.$lemmasOff.withValue(true) { try Self.search(query, in: store) }
         #expect(hits.isEmpty, "\(query)")
+    }
+
+    @Test(
+        "a question about a document is searched, whatever live-sounding word it holds",
+        arguments: [
+            ("What does the lease say about price increases?", "Price increases are capped at two percent each year."),
+            ("What temperature should I wash towels at?", "Wash towels at 60 degrees, the temperature on the label."),
+            ("what does the lease say about the weather", "The tenant keeps the property safe from bad weather."),
+            ("what is the current balance", "The current balance is 40 euro."),
+            ("what does the manual say about the news button", "The news button on the manual remote."),
+        ]
+    )
+    func liveSoundingDocumentQuestions(query: String, text: String) async throws {
+        let store = try await Self.store([("Notice", text)])
+        #expect(try Self.admit(query, in: store)?.itemTitle == "Notice", "\(query)")
+    }
+
+    @Test(
+        "a word is never swapped for another one letter away",
+        arguments: [("hotels in paris", "The parts are listed inside."), ("a walk on the trail", "The trial lasts a week.")]
+    )
+    func noWordSwaps(query: String, text: String) async throws {
+        let store = try await Self.store([("Notice", text)])
+        #expect(try Self.search(query, in: store).isEmpty, "\(query)")
+    }
+
+    @Test("a long message is cut before its words are read")
+    func longMessagesAreCut() {
+        let long = String(repeating: "boiler service ", count: 100) + "zebra"
+        let words = HashingKeywordLane.searchTerms(long).compactMap(\.word)
+        #expect(words.contains("boiler"))
+        #expect(!words.contains("zebra"))
+    }
+
+    @Test("a word with two marks on a letter is still found (Vietnamese)")
+    func twoMarks() async throws {
+        let store = try await Self.store([("Nha", "Tiền thuê nhà là năm triệu đồng mỗi tháng.")])
+        #expect(try Self.admit("tiền triệu đồng", in: store)?.itemTitle == "Nha")
+    }
+
+    @Test(
+        "my and our, and not the Spanish or Portuguese words that only look like them",
+        arguments: [
+            ("notre bail", true), ("my lease", true), ("minha renda", true), ("moramos nos Estados Unidos", false),
+            ("cuánto pago este mes", false),
+        ]
+    )
+    func possessives(query: String, theirs: Bool) {
+        #expect(HashingKeywordLane.saysItIsTheirs(query) == theirs, "\(query)")
     }
 
     @Test("a word in the title counts toward the passage")

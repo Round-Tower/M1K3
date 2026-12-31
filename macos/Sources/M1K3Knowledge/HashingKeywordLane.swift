@@ -36,9 +36,9 @@
 //  cosine over hashed words mostly measured function words (on the phone it kept no passage for 24 of 45
 //  document questions), so on the hashing arm documents are now found here only: passages are scored by
 //  the share of the question's content words they hold, weighted by how rare each word is in the library.
-//  Lemmas (NaturalLanguage), a one-letter typo fix against the library's own words, stop words for
+//  Lemmas (NaturalLanguage), stop words for
 //  English, German, French, Spanish and Portuguese, up to `limit` passages. Candidates come from FTS5,
-//  so the cost does not grow with the library. The live-data refusal and the hashing-only guard are kept.
+//  so only those are read in full; the word counts still grow with the library. The live-data refusal and the hashing-only guard are kept.
 //  The floor was chosen on the development set alone (see `floor`). Confidence 0.7: pinned in
 //  HashingKeywordLaneTests; small libraries only in the sets measured, nothing run on a phone.
 //  Open: stop words for other languages; CJK text is not split into words.
@@ -46,6 +46,10 @@
 //  spelled out (`numberForms`), and whether one does is asked of the lemmatiser itself (`hasLemmas`): inside the
 //  app on the iOS 27.2 Simulator the system offers lemmas and returns none. The accuracy figures were measured
 //  with lemmas, on a Mac; whether a real iPhone has them is unchecked. Confidence 0.65.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 (3) — folded an independent review. The live-data refusal is down
+//  to weather, news and scores, and stands aside for a named document; the typo fix is gone ("Paris" became
+//  "parts" at full score, and the spike scored the same without it); "nos" and "mes" are no longer "our" and "my";
+//  a long message is cut before lemmatising; two-mark letters are searched as typed. Confidence 0.7.
 //
 
 import Foundation
@@ -69,16 +73,13 @@ public enum HashingKeywordLane {
     /// Passages FTS5 hands over to be scored, whatever the library's size.
     static let candidateLimit = 60
 
-    /// Shorter words are too often one letter from another real word ("read" became "rear").
-    static let typoMinimumLength = 5
-
     public static func serves(_ fingerprint: String) -> Bool {
         fingerprint.hasPrefix("hashing/")
     }
 
     /// The document passages that hold enough of the question, best first; empty when none does.
-    /// Nil off the hashing arm: the caller keeps what its cosine lane found. A live-data question is the
-    /// web's and finds nothing, unless it says the thing is the person's own ("the price in my quote").
+    /// Nil off the hashing arm: the caller keeps what its cosine lane found. A question about the weather, the
+    /// news or a score is the web's and finds nothing, unless it names a document ("what does the lease say").
     /// A throw is a store read error.
     public static func search(
         store: KnowledgeStore,
@@ -89,26 +90,13 @@ public enum HashingKeywordLane {
         floor: Double = HashingKeywordLane.floor
     ) throws -> [ChunkHit]? {
         guard serves(fingerprint) else { return nil }
-        guard !asksForLiveData(query) || saysItIsTheirs(query) else { return [] }
+        guard !asksForLiveData(query) || namesADocument(query) else { return [] }
         let kinds = KnowledgeStore.groundingDocumentKinds.subtracting(excludedKinds)
-        var terms = searchTerms(query)
+        let terms = searchTerms(query)
         let language = language(of: query)
         guard limit > 0, !kinds.isEmpty, !terms.isEmpty else { return [] }
 
-        var match = try store.lexicalMatch(terms: terms, kinds: kinds, candidateLimit: candidateLimit)
-        // A word the library has in no form may be a slip of one letter from one it has.
-        var fixed = false
-        for index in terms.indices where match.frequencies[index] == 0 {
-            guard let word = terms[index].word, word.count >= typoMinimumLength, word.allSatisfy(\.isLetter),
-                  let near = nearest(to: word, in: store)
-            else { continue }
-            terms[index].forms.insert(near)
-            fixed = true
-        }
-        if fixed {
-            match = try store.lexicalMatch(terms: terms, kinds: kinds, candidateLimit: candidateLimit)
-        }
-
+        let match = try store.lexicalMatch(terms: terms, kinds: kinds, candidateLimit: candidateLimit)
         let count = Double(match.chunkCount)
         let weights = match.frequencies.map { log(1 + count / Double(1 + $0)) }
         let total = weights.reduce(0, +)
@@ -135,7 +123,18 @@ public enum HashingKeywordLane {
         var forms: Set<String>
     }
 
-    static func searchTerms(_ query: String) -> [Term] {
+    /// A pasted page is cut before its words are read: they are only ever the first few that count.
+    static let maxQueryCharacters = 600
+
+    static func searchTerms(_ full: String) -> [Term] {
+        let query = String(full.prefix(maxQueryCharacters))
+        // FTS5 strips one mark from a letter but not two (Vietnamese "tiền"), so the word as typed is kept too.
+        var typed: [String: String] = [:]
+        for token in query.precomposedStringWithCanonicalMapping.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted) where !token.isEmpty
+        {
+            if let folded = words(token).first, folded != token { typed[folded] = token }
+        }
         let language = language(of: query)
         let skip = stopwords.union(otherStopwords[language] ?? [])
         let lemmas = lemmas(of: query, language: language)
@@ -146,7 +145,9 @@ public enum HashingKeywordLane {
         for word in words(query) where word.count > 1 && !skip.contains(word) {
             let lemma = lemmas[word] ?? word
             guard !skip.contains(lemma), seen.insert(lemma).inserted else { continue }
-            terms.append(Term(word: word, forms: spellPlurals ? numberForms(of: word) : [word, lemma]))
+            var forms = spellPlurals ? numberForms(of: word) : [word, lemma]
+            if let asTyped = typed[word] { forms.insert(asTyped) }
+            terms.append(Term(word: word, forms: forms))
             if terms.count == maxTerms { break }
         }
         return terms
@@ -154,7 +155,7 @@ public enum HashingKeywordLane {
 
     /// Asked of a plural it must know. The system's own list of what it can do is no guide: inside the app on
     /// the iOS 27.2 Simulator it offered lemmas and returned none.
-    static func hasLemmas(_ language: String) -> Bool {
+    public static func hasLemmas(_ language: String) -> Bool {
         guard let (plural, singular) = lemmaProbes[language] else { return false }
         return lemmas(of: plural, language: language)[plural] == singular
     }
@@ -202,30 +203,9 @@ public enum HashingKeywordLane {
         return terms.indices.filter { !vocabulary.isDisjoint(with: terms[$0].forms) }
     }
 
-    private static func nearest(to word: String, in store: KnowledgeStore) -> String? {
-        let length = word.count
-        // A store that cannot list its words only loses the typo fix.
-        let vocabulary = (try? store.indexedWords(startingWith: String(word.prefix(1)), lengths: length - 1 ... length + 1)) ?? []
-        return vocabulary.sorted().first { $0.count >= 4 && oneSlipApart(word, $0) }
-    }
-
-    /// One letter added, dropped or changed, or two neighbours swapped.
-    static func oneSlipApart(_ a: String, _ b: String) -> Bool {
-        let (short, long) = a.count <= b.count ? (Array(a), Array(b)) : (Array(b), Array(a))
-        guard long.count - short.count <= 1, a != b else { return false }
-        if short.count == long.count {
-            let differ = short.indices.filter { short[$0] != long[$0] }
-            if differ.count == 1 { return true }
-            return differ.count == 2 && differ[1] == differ[0] + 1
-                && short[differ[0]] == long[differ[1]] && short[differ[1]] == long[differ[0]]
-        }
-        let split = short.indices.first { short[$0] != long[$0] } ?? short.count
-        return Array(short[split...]) == Array(long[(split + 1)...])
-    }
-
     /// German, French, Spanish or Portuguese when the recogniser is fairly sure; English otherwise, whose
     /// stop words are always skipped.
-    static func language(of text: String) -> String {
+    public static func language(of text: String) -> String {
         #if canImport(NaturalLanguage)
             let recognizer = NLLanguageRecognizer()
             recognizer.processString(String(text.prefix(600)))
@@ -271,27 +251,32 @@ public enum HashingKeywordLane {
         return terms.isEmpty ? nil : terms
     }
 
-    /// A question the web answers (weather, news, prices, scores, "today"): never a
-    /// note's to answer, whatever words they share (the ⌘R weather-bug class).
+    /// A question only the web can answer: the weather, the news, a score. Kept to those, because a price or a
+    /// temperature is as often what a document says.
     static func asksForLiveData(_ query: String) -> Bool {
-        let words = Set(query.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted))
-        return !words.isDisjoint(with: liveDataWords)
+        !Set(words(query)).isDisjoint(with: liveDataWords)
     }
 
-    /// "My" and "our" in the five shipped languages.
+    /// "The lease", "my notes": the question points at a kind of document by name.
+    static func namesADocument(_ query: String) -> Bool {
+        words(query).joined(separator: " ").range(
+            of: #"\b(my|our|the|this|that) (\w+ )?(lease|contract|agreement|letter|manual|document|doc|file|pdf|notes|minutes|policy|leaflet)\b"#,
+            options: .regularExpression
+        ) != nil
+    }
+
+    /// "My" and "our" in the five shipped languages, less the forms that mean something else in one of them
+    /// ("nos": "in the" in Portuguese; "mes": "month" in Spanish).
     public static func saysItIsTheirs(_ query: String) -> Bool {
         !Set(words(query)).isDisjoint(with: possessives)
     }
 
     private static let possessives: Set<String> = [
-        "my", "our", "mein", "meine", "meinem", "meinen", "meiner", "unser", "unsere", "mon", "ma", "mes",
-        "notre", "nos", "mi", "mis", "nuestro", "nuestra", "meu", "meus", "minha", "minhas", "nosso", "nossa",
+        "my", "our", "mein", "meine", "meinem", "meinen", "meiner", "unser", "unsere", "mon", "ma",
+        "notre", "mi", "mis", "nuestro", "nuestra", "meu", "meus", "minha", "minhas", "nosso", "nossa",
     ]
 
-    static let liveDataWords: Set<String> = [
-        "weather", "forecast", "rain", "temperature", "news", "headlines", "latest", "today", "tonight",
-        "tomorrow", "yesterday", "price", "prices", "stock", "stocks", "score", "scores", "current", "currently",
-    ]
+    static let liveDataWords: Set<String> = ["weather", "forecast", "rain", "news", "headlines", "score", "scores"]
 
     /// English function words plus the verbs a question wraps around its subject
     /// ("what did the notes SAY about…", "TELL me…"). Kept short on purpose: a word

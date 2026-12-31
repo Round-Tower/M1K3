@@ -43,6 +43,8 @@
 //  Confidence 0.95.
 //  Review: Kev + claude-sonnet-5-6, 2026-12-31 — `lexicalMatch` and `indexedWords`, the reads behind the hashing
 //  arm's word search (HashingKeywordLane). Read-only over the FTS index; no schema change. Confidence 0.75.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 (2) — `indexedWords` removed with the typo fix; a lane asked for
+//  nothing runs no search. Confidence 0.85.
 //
 
 import Foundation
@@ -760,7 +762,7 @@ public extension KnowledgeStore {
         /// captions out: KnowledgeKind.withheldFromMCP); default = nothing.
         func lane(_ kinds: Set<KnowledgeKind>, limit: Int) throws -> [ChunkHit] {
             let kept = kinds.subtracting(excludedKinds)
-            guard !kept.isEmpty else { return [] }
+            guard !kept.isEmpty, limit > 0 else { return [] }
             return try searchHybrid(query: query, queryVector: queryVector, limit: limit, kinds: kept)
         }
         let documents = try lane(Self.groundingDocumentKinds, limit: documentLimit)
@@ -842,21 +844,6 @@ public extension KnowledgeStore {
             var seen = Set<UUID>()
             let candidates = rows.compactMap { Self.hit(from: $0) }.filter { seen.insert($0.chunkID).inserted }
             return LexicalMatch(chunkCount: count, frequencies: frequencies, candidates: candidates)
-        }
-    }
-
-    /// The indexed words of about one length that start with `prefix`, for the typo fix. The view over the
-    /// FTS index is made in the connection's temp schema: nothing is added to the file.
-    func indexedWords(startingWith prefix: String, lengths: ClosedRange<Int>) throws -> [String] {
-        try dbQueue.write { db in
-            try db.execute(sql: """
-            CREATE VIRTUAL TABLE IF NOT EXISTS temp.knowledge_chunk_words
-            USING fts5vocab(main, knowledge_chunk_fts, row)
-            """)
-            return try String.fetchAll(db, sql: """
-            SELECT term FROM temp.knowledge_chunk_words
-            WHERE term >= ? AND term < ? AND length(term) BETWEEN ? AND ?
-            """, arguments: [prefix, prefix + "\u{10FFFF}", lengths.lowerBound, lengths.upperBound])
         }
     }
 

@@ -32,6 +32,7 @@
 //  Review: Kev + claude-sonnet-5-6, 2026-12-31 — the hashing arm's documents come from HashingKeywordLane
 //  alone (several, ranked), not the cosine lane with a one-chunk stand-in. Confidence 0.75.
 //  Open: score `page`'s order on a held-out query set (KEYEVAL's fixtures would do) before the agent adopts it.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 (2) — no document cosine is run on the hashing arm. Confidence 0.85.
 //
 
 import Foundation
@@ -143,12 +144,14 @@ public enum GroundedSearch {
         let (knowledge, memories) = try GroundingGate.partition(
             store.searchGrounding(
                 query: query, queryVector: queryVector,
-                documentLimit: limit, memoryLimit: limit, excludedKinds: excludedKinds
+                // The hashing arm's documents come from the word search below, so none are ranked by cosine.
+                documentLimit: HashingKeywordLane.serves(embedder.fingerprint) ? 0 : limit, memoryLimit: limit,
+                excludedKinds: excludedKinds
             ),
             floors: .forFingerprint(embedder.fingerprint)
         )
         // On the hashing arm documents are found by their words, not the hashed cosine (#670 and after).
-        // A store read error leaves the cosine lane's answer.
+        // A store read error answers without documents.
         if let found = try? HashingKeywordLane.search(
             store: store, query: query, fingerprint: embedder.fingerprint, excludedKinds: excludedKinds, limit: limit
         ) {
