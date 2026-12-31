@@ -46,6 +46,11 @@
 //  app's toggle.
 //  Review: Kev + antigravity, 2026-12-27 — #721 `onVisitStart` / `onVisitEnd` hooks wrap admitted MCP HTTP
 //  dispatches after `LoopbackRequestGate`, passing the declared `lastClientName`. Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-31 (#975) — `stop()` returns only once the listener reports
+//  `.cancelled` (an immediate restart failed with EADDRINUSE), and a session factory that throws during
+//  `start()` no longer leaves the listener holding the port. Both pinned in LocalMCPHTTPServerRestartTests.
+//  Neither explains #975's report of no socket on the port; `.waiting` is now logged. Confidence 0.85.
+//  The bind and release waits moved to NWListener+Lifecycle.swift.
 //
 
 import Foundation
@@ -169,54 +174,35 @@ public actor LocalMCPHTTPServer {
             Task { await self.handle(connection) }
         }
 
-        try await awaitListenerReady(listener)
+        try await listener.startAwaitingReady()
 
         // Bound. Swap in the long-lived handler: a listener that dies mid-session
         // must flip the host status off (parity with the session-rebuild honesty
         // path). Route only genuine failures — normal stop() fires `.cancelled`,
-        // which must NOT be reported as an abnormal stop.
+        // which must NOT be reported as an abnormal stop. `.waiting` is only logged:
+        // it is the trace we lack for a server that goes quiet in a long run (#975).
         listener.stateUpdateHandler = { [weak self] state in
-            if case let .failed(error) = state {
+            switch state {
+            case let .failed(error):
                 Task { await self?.handleListenerFailure(error) }
+            case let .waiting(error):
+                Self.log.error("MCP listener waiting: \(error.localizedDescription, privacy: .public)")
+            default:
+                break
             }
         }
         self.listener = listener
-        session = try await makeSession()
-        runGeneration &+= 1
-        isRunning = true
-    }
-
-    /// Suspend until the listener binds (`.ready`) or fail fast on a bind error
-    /// (`.failed` / `.waiting` — EADDRINUSE surfaces as `.waiting`). Guards against
-    /// a double-resume since `stateUpdateHandler` fires repeatedly, and cancels the
-    /// listener on failure so a rejected bind can't leak.
-    private func awaitListenerReady(_ listener: NWListener) async throws {
         do {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                let resumed = OSAllocatedUnfairLock(initialState: false)
-                let resumeOnce: @Sendable (Result<Void, Error>) -> Void = { result in
-                    let firstTime = resumed.withLock { done -> Bool in
-                        if done { return false }
-                        done = true
-                        return true
-                    }
-                    if firstTime { continuation.resume(with: result) }
-                }
-                listener.stateUpdateHandler = { state in
-                    switch state {
-                    case .ready: resumeOnce(.success(()))
-                    case let .failed(error): resumeOnce(.failure(error))
-                    case let .waiting(error): resumeOnce(.failure(error))
-                    case .cancelled: resumeOnce(.failure(CancellationError()))
-                    default: break
-                    }
-                }
-                listener.start(queue: .global(qos: .userInitiated))
-            }
+            session = try await makeSession()
         } catch {
-            listener.cancel()
+            // Bound but with nothing to serve. A listener stays on its port until it is cancelled,
+            // even with no reference left, so every later start would read "Address already in use".
+            self.listener = nil
+            for await _ in listener.cancelAndRelease() {}
             throw error
         }
+        runGeneration &+= 1
+        isRunning = true
     }
 
     /// A listener that failed after it was serving — tear down honestly so the
@@ -228,8 +214,9 @@ public actor LocalMCPHTTPServer {
         onAbnormalStop?("MCP listener failed: \(error.localizedDescription)")
     }
 
+    /// Stop serving. Returns once the port is free again, so a `start()` straight after can bind it.
     public func stop() async {
-        listener?.cancel()
+        let released = listener?.cancelAndRelease()
         listener = nil
         runGeneration &+= 1
         // Cancelling fails each pending receive, which ends that connection's loop.
@@ -243,6 +230,9 @@ public actor LocalMCPHTTPServer {
         }
         session = nil
         lastClientName = nil
+        if let released {
+            for await _ in released {}
+        }
         isRunning = false
     }
 
