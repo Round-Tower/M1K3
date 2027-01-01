@@ -35,7 +35,7 @@ interface Hearing {
     suspend fun whole(
         samples: ShortArray,
         language: String,
-    ): String
+    ): EarTranscript.Heard
 
     suspend fun <T> live(
         language: String,
@@ -57,6 +57,7 @@ interface Hearing {
  * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — a recording's pieces wait while somebody is speaking, which
  * had pushed a live listen behind; unpacked files a crash left are cleared. Kev spoke to it on his Pixel: "worked very well
  * over music and chat". Confidence 0.85.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — what is heard comes with each word's time.
  */
 class Ear(
     /** The recogniser's file and the speech-or-quiet file, gzipped; null when they are not on the phone. */
@@ -88,7 +89,7 @@ class Ear(
     override suspend fun whole(
         samples: ShortArray,
         language: String,
-    ): String {
+    ): EarTranscript.Heard {
         // Somebody speaking comes first: a piece of a recording holds the thread most of a second, and a live listen that
         // waits for several falls behind. It goes in the gaps instead.
         lives.first { it == 0 }

@@ -74,6 +74,9 @@ So what M1K3 writes down is a useful draft and not a record.
 
 ## What this does not do
 
+- **It could not play the sentence an answer came from.** *(It can since 2026-12-31: "Hear it" under the answer. Each word's time is
+  kept beside the recording when M1K3's ears wrote it down, and transcripts are cut by the sentence so that a question finds them:
+  `docs/evals/2026-12-31-recordings`.)*
 - **It will not find a recording by when it was made.** Retrieval reads passages; the day is at
   the head of the first passage only. "What did I record on Tuesday" is not answered.
 - **A transcript is whatever was said near the phone**, by anyone, a video included. Once filed

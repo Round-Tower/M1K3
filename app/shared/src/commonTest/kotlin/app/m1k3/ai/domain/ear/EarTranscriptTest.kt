@@ -9,6 +9,7 @@ import kotlin.test.assertTrue
 /**
  * The events are in the shapes tinyasr.h gives, and the first test's are ones the library really sent (Mac, 2026-12-31).
  * Signed: Kev + claude-opus-5-6, 2026-12-31. Prior: none (new file). Confidence 0.85.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — the words' times.
  */
 class EarTranscriptTest {
     private fun words(vararg said: String) = said.joinToString(",", "[", "]") { """{"text":"$it","start":0.5,"end":0.9}""" }
@@ -94,9 +95,12 @@ class EarTranscriptTest {
 
     @Test
     fun `a whole recording is its parts in order`() {
-        assertEquals("I need oat milk. And bread.", EarTranscript.whole("[${words("I", "need", "oat", "milk.")},${words("And", "bread.")}]"))
-        assertEquals("", EarTranscript.whole("[]"))
-        assertEquals("", EarTranscript.whole("[[]]"))
+        val heard = EarTranscript.whole("[${words("I", "need", "oat", "milk.")},${words("And", "bread.")}]")
+        assertEquals("I need oat milk. And bread.", heard.text)
+        assertEquals(List(6) { 500 }, heard.starts)
+        assertEquals(listOf(1_250, 1_250, -1), EarTranscript.whole("""[[{"text":"New York","start":1.25,"end":2},{"text":"now"}]]""").starts)
+        assertEquals("", EarTranscript.whole("[]").text)
+        assertEquals("", EarTranscript.whole("[[]]").text)
         assertFailsWith<IllegalArgumentException> { EarTranscript.whole("not json") }
     }
 }

@@ -1,5 +1,6 @@
 package app.m1k3.ai.domain.ear
 
+import app.m1k3.ai.domain.recorder.RecordingMoments
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -13,8 +14,15 @@ import kotlinx.serialization.json.jsonPrimitive
  * Signed: Kev + claude-opus-5-6, 2026-12-31
  * Prior: none (new file).
  * Confidence: 0.85. Voice mode still ends a turn by its own clock (SilenceEndpointer); [turnEnded] ends a segment.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — [whole] keeps when each word began.
  */
 class EarTranscript {
+    /** What was said in a piece of sound, and when each word of it began, in milliseconds from the piece's start. */
+    data class Heard(
+        val text: String,
+        val starts: List<Int>,
+    )
+
     private var committed = ""
     private var open = ""
 
@@ -55,7 +63,22 @@ class EarTranscript {
 
     companion object {
         /** What was said in a whole piece of sound, from the parts [json] holds in order. */
-        fun whole(json: String): String = array(json).map(::said).filter { it.isNotEmpty() }.joinToString(" ")
+        fun whole(json: String): Heard {
+            val words = mutableListOf<String>()
+            val starts = mutableListOf<Int>()
+            for (part in array(json)) {
+                for (word in (part as? JsonArray).orEmpty()) {
+                    val fields = word as? JsonObject ?: continue
+                    val at = fields["start"]?.jsonPrimitive?.content?.toDoubleOrNull()?.let { (it * 1000).toInt() } ?: RecordingMoments.UNKNOWN
+                    // One of the library's words can hold a space: each word as it will be counted has a time.
+                    for (spoken in RecordingMoments.words(fields["text"]?.jsonPrimitive?.content.orEmpty())) {
+                        words += spoken
+                        starts += at
+                    }
+                }
+            }
+            return Heard(words.joinToString(" "), starts)
+        }
 
         /** "..." is the library's word that the speaker goes on. Kept, it would read as a full stop. */
         private fun undotted(words: String): String = words.removeSuffix("...").removeSuffix("…").trimEnd()

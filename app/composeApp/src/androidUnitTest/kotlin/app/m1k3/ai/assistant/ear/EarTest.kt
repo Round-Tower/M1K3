@@ -21,6 +21,7 @@ import kotlin.test.assertTrue
 /**
  * Signed: Kev + claude-opus-5-6, 2026-12-31. Prior: none (new file). Confidence 0.8: the native side is a fake here.
  * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — a recording waits for a speaker, and a crash's leavings are cleared.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — what is heard has a text and times.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EarTest {
@@ -97,7 +98,7 @@ class EarTest {
         runTest {
             val native = FakeNative()
             val ear = ear(native)
-            assertEquals("Olé.", ear.whole(ShortArray(3), "es"))
+            assertEquals("Olé.", ear.whole(ShortArray(3), "es").text)
             ear.whole(ShortArray(4), "es")
             assertEquals("words/quiet", native.unpacked)
             assertEquals(listOf("open", "whole es 3", "whole es 4"), native.calls)

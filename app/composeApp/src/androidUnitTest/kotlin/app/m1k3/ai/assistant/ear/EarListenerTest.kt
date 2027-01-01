@@ -1,7 +1,9 @@
 package app.m1k3.ai.assistant.ear
 
 import app.m1k3.ai.assistant.recorder.Listener
+import app.m1k3.ai.assistant.recorder.Piece
 import app.m1k3.ai.domain.ai.Wav
+import app.m1k3.ai.domain.ear.EarTranscript
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -14,6 +16,7 @@ import kotlin.test.assertTrue
  * Signed: Kev + claude-opus-5-6, 2026-12-31. Prior: none (new file). Confidence 0.85.
  * Review: Kev + claude-opus-5-6, 2026-12-31 (later) — out of sight the ears work alone.
  * Review: Kev + claude-opus-5-6, 2026-12-31 (pre-push review) — leaving, then failing; and ears that arrive mid-window.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — each word's time.
  */
 class EarListenerTest {
     private class FakeHearing(
@@ -24,9 +27,9 @@ class EarListenerTest {
         override suspend fun whole(
             samples: ShortArray,
             language: String,
-        ): String {
+        ): EarTranscript.Heard {
             heard += samples.size to language
-            return answer()
+            return answer().let { EarTranscript.Heard(it, it.split(" ").map { 5 }) }
         }
 
         override suspend fun <T> live(
@@ -45,9 +48,9 @@ class EarListenerTest {
         override suspend fun transcribe(
             wav: ByteArray,
             watched: () -> Boolean,
-        ): Result<String?> {
+        ): Result<Piece?> {
             asked++
-            return Result.success("the brain")
+            return Result.success(Piece("the brain"))
         }
     }
 
@@ -60,8 +63,9 @@ class EarListenerTest {
             val brain = Brain(can = false)
             val listener = EitherListener(EarListener(hearing) { "en" }, brain)
             assertTrue(listener.canListen())
-            assertEquals("oat milk", listener.transcribe(wav).getOrThrow())
-            assertEquals(listOf(320 to "en"), hearing.heard)
+            assertEquals("oat milk", listener.transcribe(wav).getOrThrow()?.text)
+            assertEquals(listOf(5, 5), listener.transcribe(wav).getOrThrow()?.starts, "with each word's time")
+            assertEquals(listOf(320 to "en", 320 to "en"), hearing.heard)
             assertEquals(0, brain.asked)
         }
 
@@ -70,7 +74,7 @@ class EarListenerTest {
         runTest {
             val brain = Brain(can = true)
             val listener = EitherListener(EarListener(FakeHearing { "" }) { null }, brain)
-            assertEquals("the brain", listener.transcribe(wav).getOrThrow())
+            assertEquals("the brain", listener.transcribe(wav).getOrThrow()?.text)
             brain.can = false
             assertFalse(listener.canListen())
             assertEquals("get ears", EitherListener(brain, brain, neither = { "get ears" }).cannotSays())
@@ -81,7 +85,7 @@ class EarListenerTest {
         runTest {
             val brain = Brain(can = true)
             val listener = EitherListener(EarListener(FakeHearing { error("would not open") }) { "en" }, brain)
-            assertEquals("the brain", listener.transcribe(wav).getOrThrow())
+            assertEquals("the brain", listener.transcribe(wav).getOrThrow()?.text)
             brain.can = false
             assertTrue(listener.transcribe(wav).isFailure)
         }
@@ -102,7 +106,7 @@ class EarListenerTest {
                     override suspend fun transcribe(
             wav: ByteArray,
             watched: () -> Boolean,
-        ): Result<String?> {
+        ): Result<Piece?> {
                         during = either.worksUnseen()
                         return brain.transcribe(wav)
                     }

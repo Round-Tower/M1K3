@@ -23,6 +23,7 @@ import kotlin.test.assertTrue
  * Context: the recorder asks the app's brain as it is at that moment, and believes nothing a
  * changed or stopped brain hands back.
  * Confidence: 0.75: a fake brain.
+ * Review: Kev + claude-opus-5-6, 2026-12-31 (asking recordings) — the words' times.
  */
 class BrainListenerTest {
     private class Hearing(
@@ -65,7 +66,7 @@ class BrainListenerTest {
             val listener = BrainListener(LiveBrain(model, ear))
 
             assertTrue(listener.canListen())
-            assertEquals("Move the raised bed.", listener.transcribe(ByteArray(64)).getOrThrow())
+            assertEquals("Move the raised bed.", listener.transcribe(ByteArray(64)).getOrThrow()?.text)
             assertEquals(Transcripts.PROMPT, ear.prompt)
             assertEquals(Transcripts.MAX_TOKENS, ear.maxTokens)
         }
@@ -97,7 +98,7 @@ class BrainListenerTest {
 
             brain.becomes(model, second)
 
-            assertEquals("From the new brain.", listener.transcribe(ByteArray(64)).getOrThrow())
+            assertEquals("From the new brain.", listener.transcribe(ByteArray(64)).getOrThrow()?.text)
         }
 
     @Test
@@ -130,6 +131,6 @@ class BrainListenerTest {
             // Loud, but nothing said in it (music, a kettle). Failed, every retry would stop at this
             // same window and the recording could never be written down.
             val heard = BrainListener(LiveBrain(model, Hearing(answer = Result.failure(NothingSaid())))).transcribe(ByteArray(64))
-            assertEquals("", heard.getOrThrow())
+            assertEquals("", heard.getOrThrow()?.text)
         }
 }
